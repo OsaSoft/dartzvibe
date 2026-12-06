@@ -1,6 +1,7 @@
 package cloud.osasoft.dartzvibe.ui.screen.players
 
 import cloud.osasoft.dartzvibe.data.model.Player
+import cloud.osasoft.dartzvibe.data.repository.FakeGameRepository
 import cloud.osasoft.dartzvibe.data.repository.FakePlayerRepository
 import cloud.osasoft.dartzvibe.util.currentTimeMillis
 import io.kotest.core.spec.style.FreeSpec
@@ -45,7 +46,7 @@ class PlayerListScreenModelTest : FreeSpec({
             runTest {
                 // GIVEN an empty player repository
                 val playerRepo = FakePlayerRepository()
-                val screenModel = PlayerListScreenModel(playerRepo)
+                val screenModel = PlayerListScreenModel(playerRepo, FakeGameRepository(), testDispatcher)
 
                 // WHEN state loads
                 advanceUntilIdle()
@@ -61,7 +62,7 @@ class PlayerListScreenModelTest : FreeSpec({
                 // GIVEN a repository with a single player
                 val playerRepo = FakePlayerRepository()
                 playerRepo.insertPlayer(makePlayer("Alice"))
-                val screenModel = PlayerListScreenModel(playerRepo)
+                val screenModel = PlayerListScreenModel(playerRepo, FakeGameRepository(), testDispatcher)
 
                 // WHEN state loads
                 advanceUntilIdle()
@@ -80,7 +81,7 @@ class PlayerListScreenModelTest : FreeSpec({
                 val playerRepo = FakePlayerRepository()
                 playerRepo.insertPlayer(makePlayer("Alice"))
                 playerRepo.insertPlayer(makePlayer("Bob"))
-                val screenModel = PlayerListScreenModel(playerRepo)
+                val screenModel = PlayerListScreenModel(playerRepo, FakeGameRepository(), testDispatcher)
 
                 // WHEN state loads
                 advanceUntilIdle()
@@ -99,7 +100,7 @@ class PlayerListScreenModelTest : FreeSpec({
                 val playerRepo = FakePlayerRepository()
                 val alice = makePlayer("Alice")
                 playerRepo.insertPlayer(alice)
-                val screenModel = PlayerListScreenModel(playerRepo)
+                val screenModel = PlayerListScreenModel(playerRepo, FakeGameRepository(), testDispatcher)
                 advanceUntilIdle()
 
                 // WHEN the only player is deleted

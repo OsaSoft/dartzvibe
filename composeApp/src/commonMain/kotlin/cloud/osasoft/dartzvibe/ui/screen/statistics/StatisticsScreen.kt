@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Card
@@ -63,7 +64,9 @@ import cloud.osasoft.dartzvibe.data.model.PlayerStatistics
 import cloud.osasoft.dartzvibe.data.model.StatAchievement
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
+import cloud.osasoft.dartzvibe.ui.screen.achievements.AchievementsScreen
 import cloud.osasoft.dartzvibe.ui.screen.popFrom
+import cloud.osasoft.dartzvibe.ui.screen.pushFrom
 import cloud.osasoft.dartzvibe.util.formatDate
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -88,6 +91,9 @@ class StatisticsScreen : Screen {
             onSelectPlayer = screenModel::selectPlayer,
             onSelectMode = screenModel::selectMode,
             onToggleSection = screenModel::toggleSection,
+            onOpenAchievements = { playerId ->
+                navigator.pushFrom(this@StatisticsScreen, AchievementsScreen(playerId = playerId))
+            },
         )
     }
 }
@@ -107,6 +113,7 @@ fun StatisticsScreenContent(
     onSelectPlayer: (Uuid) -> Unit,
     onSelectMode: (GameMode) -> Unit,
     onToggleSection: (StatSection) -> Unit,
+    onOpenAchievements: (Uuid) -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -115,6 +122,17 @@ fun StatisticsScreenContent(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    state.selectedPlayerId?.let { playerId ->
+                        IconButton(onClick = { onOpenAchievements(playerId) }) {
+                            Icon(
+                                Icons.Default.EmojiEvents,
+                                contentDescription = "Achievements",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
