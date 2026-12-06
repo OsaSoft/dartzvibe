@@ -39,6 +39,7 @@ composeApp/src/
 │   ├── domain/game/        # GameEngine facade, one ModeEngine per GameMode, GameEngineHelper, CheckoutCalculator
 │   ├── domain/statistics/  # StatisticsCalculator
 │   ├── domain/history/     # pure per-mode context for the Game Details turn history
+│   ├── domain/achievements/ # achievement catalog and AchievementEvaluator (derived from saved games, nothing stored)
 │   ├── ui/screen/<feature>/            # Voyager Screen + ScreenModel pairs
 │   ├── ui/screen/game/components/      # keypad, radial dartboard, Cricket pad, Roulette quick-input pad, MultiplierButton, scoreboards, checkout hint
 │   ├── ui/theme/           # Theme.kt, MultiplierColors, AvatarColors
@@ -63,6 +64,7 @@ Path-scoped rules (`.claude/rules/`, loaded when you touch matching files; read 
 - `screens.md`: Voyager navigation, ScreenModel lifecycle, `uniqueScreenKey`, `LocalAppSettings`, `launchToCompletion`. `ui/screen/`, `App.kt`.
 - `persistence.md`: legs JSON, config columns and migrations, enums by name, adding a repository. `sqldelight/`, `data/`, `di/`.
 - `settings.md`: adding an app setting, enum settings by stable value. `AppSettings*`, `ui/screen/settings/`.
+- `achievements.md`: derived (never stored) achievements, feats vs counters, mid-game celebrations. `domain/achievements/`, `ui/screen/achievements/`.
 - `statistics.md`: per-mode statistics, percentages, `FixedDecimal`. `domain/statistics/`, statistics models.
 - `testing.md`: Kotest conventions, fakes, the ScreenModel test scope quirk, running one spec, counting tests. `commonTest/`.
 - `kotlin-style.md`: code style and where the ktlint overrides live. `*.kt`, `*.kts`, `.editorconfig`.
