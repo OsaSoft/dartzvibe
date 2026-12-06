@@ -94,12 +94,14 @@ import cloud.osasoft.dartzvibe.domain.game.CricketTurnSummary
 import cloud.osasoft.dartzvibe.domain.game.ThrowResult
 import cloud.osasoft.dartzvibe.domain.game.TurnResult
 import cloud.osasoft.dartzvibe.ui.screen.canNavigateFrom
+import cloud.osasoft.dartzvibe.ui.screen.game.components.AchievementCelebration
 import cloud.osasoft.dartzvibe.ui.screen.game.components.CheckoutHint
 import cloud.osasoft.dartzvibe.ui.screen.game.components.CricketInputPad
 import cloud.osasoft.dartzvibe.ui.screen.game.components.CricketMinRowHeight
 import cloud.osasoft.dartzvibe.ui.screen.game.components.CricketRowHeight
 import cloud.osasoft.dartzvibe.ui.screen.game.components.CricketScoreboard
 import cloud.osasoft.dartzvibe.ui.screen.game.components.CricketTargetKeyHeight
+import cloud.osasoft.dartzvibe.ui.screen.game.components.GameAchievementsSummary
 import cloud.osasoft.dartzvibe.ui.screen.game.components.KeypadPadding
 import cloud.osasoft.dartzvibe.ui.screen.game.components.KeypadRowGap
 import cloud.osasoft.dartzvibe.ui.screen.game.components.PlayerScoreCard
@@ -180,6 +182,7 @@ class ActiveGameScreen(
             onSettings = { navigator.pushFrom(this@ActiveGameScreen, SettingsScreen()) },
             onScoreboardModeChange = screenModel::setScoreboardMode,
             onOpenScoring = screenModel::openScoring,
+            onDismissCelebration = screenModel::dismissCelebration,
             onBack = { navigator.popFrom(this@ActiveGameScreen) },
         )
     }
@@ -216,6 +219,7 @@ fun ActiveGameContent(
     onSettings: () -> Unit,
     onScoreboardModeChange: (Boolean) -> Unit,
     onOpenScoring: () -> Unit,
+    onDismissCelebration: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     var showAbandonConfirmDialog by remember { mutableStateOf(false) }
@@ -228,34 +232,47 @@ fun ActiveGameContent(
     // Like the dialog window's ignored dismiss request: only the dialog's buttons close it
     BackHandler(enabled = showWinDialog) { }
 
-    // Scoreboard mode between turns: the big view covers the whole screen, top bar included. Win dialogs only come
-    // up while someone is scoring, so they never show over it
-    if (state.showsScoreboard(settings.scoreboardMode) && !showWinDialog) {
-        ScoreboardView(
-            state = state,
-            settings = settings,
-            onOpenScoring = onOpenScoring,
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
-        GameScaffold(
-            state = state,
-            settings = settings,
-            showWinDialog = showWinDialog,
-            headerHeightPx = headerHeightPx,
-            scrollState = scrollState,
-            onMultiplierChange = onMultiplierChange,
-            onScoreSelect = onScoreSelect,
-            onMiss = onMiss,
-            onUndo = onUndo,
-            onUndoWin = onUndoWin,
-            onEndTurn = onEndTurn,
-            onContinueLegWon = onContinueLegWon,
-            onDismissGameComplete = onDismissGameComplete,
-            onSettings = onSettings,
-            onScoreboardModeChange = onScoreboardModeChange,
-            onAbandon = { showAbandonConfirmDialog = true },
-            onBack = onBack,
+    // Achievement celebrations are drawn over whichever view shows (scoreboard, game screen, win dialog), so they
+    // never move the input
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Scoreboard mode between turns: the big view covers the whole screen, top bar included. Win dialogs only come
+        // up while someone is scoring, so they never show over it
+        val showsScoreboard = state.showsScoreboard(settings.scoreboardMode) && !showWinDialog
+        if (showsScoreboard) {
+            ScoreboardView(
+                state = state,
+                settings = settings,
+                onOpenScoring = onOpenScoring,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            GameScaffold(
+                state = state,
+                settings = settings,
+                showWinDialog = showWinDialog,
+                headerHeightPx = headerHeightPx,
+                scrollState = scrollState,
+                onMultiplierChange = onMultiplierChange,
+                onScoreSelect = onScoreSelect,
+                onMiss = onMiss,
+                onUndo = onUndo,
+                onUndoWin = onUndoWin,
+                onEndTurn = onEndTurn,
+                onContinueLegWon = onContinueLegWon,
+                onDismissGameComplete = onDismissGameComplete,
+                onSettings = onSettings,
+                onScoreboardModeChange = onScoreboardModeChange,
+                onAbandon = { showAbandonConfirmDialog = true },
+                onBack = onBack,
+            )
+        }
+        AchievementCelebration(
+            celebration = state.celebrations.firstOrNull(),
+            players = state.players,
+            onDismiss = onDismissCelebration,
+            moreQueued = state.celebrations.size > 1,
+            atBottom = showsScoreboard,
+            modifier = Modifier.align(if (showsScoreboard) Alignment.BottomCenter else Alignment.TopCenter),
         )
     }
 
@@ -438,6 +455,7 @@ private fun WinDialog(
             onUndo = undoWin,
         ) {
             RouletteResults(state = state.resultState)
+            GameAchievements(state = state)
         }
     } else if (state.isCheckoutPractice) {
         WinDialogCard(
@@ -447,6 +465,7 @@ private fun WinDialog(
             onUndo = undoWin,
         ) {
             CheckoutPracticeResults(state = state.resultState)
+            GameAchievements(state = state)
         }
     } else {
         val result = state.lastTurnResult as? TurnResult.MatchWon
@@ -463,8 +482,23 @@ private fun WinDialog(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
+            GameAchievements(state = state)
         }
     }
+}
+
+/** The finished game's achievements under the results, with names when more than one player played. */
+@Suppress("ktlint:standard:function-naming")
+@OptIn(ExperimentalUuidApi::class)
+@Composable
+private fun GameAchievements(state: ActiveGameState) {
+    if (state.gameAchievements.isEmpty()) return
+    Spacer(modifier = Modifier.height(16.dp))
+    GameAchievementsSummary(
+        unlocks = state.gameAchievements,
+        players = state.players,
+        showNames = (state.session?.config?.playerIds?.size ?: 1) > 1,
+    )
 }
 
 @Suppress("ktlint:standard:function-naming")
