@@ -15,5 +15,6 @@ paths:
   - mode handling in `ActiveGameScreen`;
   - a `ModeStatistics` subtype and its `StatisticsCalculator` branch;
   - the leg content in `GameDetailScreen` (derive per-dart context in `domain/history/`);
+  - the mode's achievements: an `AchievementCategory` and its rules in `AchievementEvaluator` (see `.claude/rules/achievements.md`);
   - any config columns, with a migration (see `.claude/rules/persistence.md`);
   - engine tests.

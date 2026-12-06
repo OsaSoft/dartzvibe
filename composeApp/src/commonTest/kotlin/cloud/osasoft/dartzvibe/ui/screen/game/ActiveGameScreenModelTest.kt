@@ -1930,6 +1930,8 @@ class ActiveGameScreenModelTest : FreeSpec({
                             showLegWonDialog = false,
                             showGameCompleteDialog = false,
                             pendingWinEngine = null,
+                            // The game-over list goes with the win
+                            gameAchievements = emptyList(),
                         )
                     }
                     // AND that is what rewinding the win produces

@@ -1,5 +1,6 @@
 package cloud.osasoft.dartzvibe.ui.screen.game.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +24,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -163,11 +171,13 @@ fun WinDialogCard(
             )
             Spacer(modifier = Modifier.height(12.dp))
             CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.textContentColor) {
+                val scrollState = rememberScrollState()
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                        .fadingEdges(scrollState)
+                        .verticalScroll(scrollState),
                 ) {
                     body()
                 }
@@ -189,3 +199,36 @@ fun WinDialogCard(
         }
     }
 }
+
+private val FadingEdgeHeight = 24.dp
+
+/**
+ * Fades the body out at an edge it can still scroll past, so a list cut off between two rows (the achievements under
+ * the results) still reads as "more below". A mask, so it works over any card colour.
+ */
+private fun Modifier.fadingEdges(scrollState: ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = FadingEdgeHeight.toPx().coerceAtMost(size.height / 2)
+        if (scrollState.canScrollBackward) {
+            drawRect(
+                brush = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = fade),
+                size = Size(size.width, fade),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        if (scrollState.canScrollForward) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.Black,
+                    1f to Color.Transparent,
+                    startY = size.height - fade,
+                    endY = size.height,
+                ),
+                topLeft = Offset(0f, size.height - fade),
+                size = Size(size.width, fade),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }

@@ -16,6 +16,8 @@ import cloud.osasoft.dartzvibe.data.model.Throw
 import cloud.osasoft.dartzvibe.data.repository.AppSettingsRepository
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
+import cloud.osasoft.dartzvibe.domain.achievements.Achievement
+import cloud.osasoft.dartzvibe.domain.achievements.AchievementEvaluator
 import cloud.osasoft.dartzvibe.domain.game.CheckoutCalculator
 import cloud.osasoft.dartzvibe.domain.game.CheckoutPath
 import cloud.osasoft.dartzvibe.domain.game.CricketRules
@@ -33,6 +35,9 @@ import cloud.osasoft.dartzvibe.domain.game.TurnResult
 import cloud.osasoft.dartzvibe.domain.game.TurnRewind
 import cloud.osasoft.dartzvibe.ui.screen.launchToCompletion
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,8 +46,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
+
+/** [playerId] unlocked [achievement] in this game. */
+@OptIn(ExperimentalUuidApi::class)
+data class AchievementUnlock(
+    val playerId: Uuid,
+    val achievement: Achievement,
+)
 
 /** The content of the checkout slot: a checkout route, or (Parcheesi) a knockout suggestion. */
 sealed interface CheckoutSlotHint {
@@ -80,6 +93,10 @@ data class ActiveGameState(
      * shows. Cleared whenever the turn passes on, which brings the scoreboard back for the next thrower.
      */
     val isScoringOpen: Boolean = false,
+    /** Achievements unlocked mid-game, waiting to be shown one at a time; the first is on screen. */
+    val celebrations: List<AchievementUnlock> = emptyList(),
+    /** What the finished game unlocked, for the final results dialog. Empty until the match is won. */
+    val gameAchievements: List<AchievementUnlock> = emptyList(),
 ) {
     /** Whether the scoreboard view covers the game: Scoreboard mode is on and nobody is entering darts. */
     fun showsScoreboard(scoreboardMode: Boolean): Boolean =
@@ -355,6 +372,8 @@ class ActiveGameScreenModel(
     private val playerRepository: PlayerRepository,
     private val appSettingsRepository: AppSettingsRepository,
     private val sessionId: Uuid,
+    /** Where the achievement baseline (every saved game, evaluated per player) is computed, off the main thread. */
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ScreenModel {
 
     private val log = Logger.withTag("ActiveGameScreenModel")
@@ -366,6 +385,17 @@ class ActiveGameScreenModel(
     private val saveMutex = Mutex()
     private var pendingSave: GameSession? = null
     private var lastSaveRequested: GameSession? = null
+
+    // Achievements: the players' other games and what each had unlocked before this game (null until loaded; nothing
+    // celebrates before that), and what this game has already celebrated (kept after an undo, so a re-earned
+    // achievement doesn't celebrate twice)
+    private var achievementBaseline: AchievementBaseline? = null
+    private var celebrated: Map<Uuid, Set<Achievement>> = emptyMap()
+
+    private class AchievementBaseline(
+        val history: List<GameSession>,
+        val unlockedBeforeGame: Map<Uuid, Set<Achievement>>,
+    )
 
     init {
         log.d { "Created for session $sessionId" }
@@ -406,11 +436,119 @@ class ActiveGameScreenModel(
                 }
 
                 log.d { "Loaded game session: ${session.id}" }
+                // After the game shows: a long history must not hold up the game screen
+                loadAchievementBaseline(session)
             } catch (e: Exception) {
                 log.e(e) { "Error loading game" }
                 _state.update { it.copy(isLoading = false, error = e.message) }
             }
         }
+    }
+
+    /**
+     * Loads what each player had unlocked before this game. A resumed game's own achievements so far count as
+     * celebrated, so they don't show again on the next dart.
+     */
+    private fun loadAchievementBaseline(session: GameSession) {
+        screenModelScope.launch {
+            try {
+                val players = session.config.playerIds
+                val (baseline, alreadyEarned) = withContext(computeDispatcher) {
+                    val history = gameRepository.getAllGameSessions().first().filter { it.id != session.id }
+                    val unlocked = players.associateWith { AchievementEvaluator.unlocked(it, history) }
+                    val earned = players.associateWith { playerId ->
+                        AchievementEvaluator.newlyUnlocked(
+                            playerId = playerId,
+                            history = history,
+                            live = session,
+                            alreadyUnlocked = unlocked[playerId].orEmpty(),
+                        ).toSet()
+                    }
+                    AchievementBaseline(history, unlocked) to earned
+                }
+                achievementBaseline = baseline
+                celebrated = alreadyEarned
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Achievements are a bonus: a failure here must never stop the game
+                log.e(e) { "Error loading achievements" }
+            }
+        }
+    }
+
+    /** Queues a celebration for every achievement [live] unlocks that hasn't been shown yet. */
+    private fun celebrateNewAchievements(live: GameSession) {
+        val baseline = achievementBaseline ?: return
+        val unlocks = live.config.playerIds.flatMap { playerId ->
+            AchievementEvaluator.newlyUnlocked(
+                playerId = playerId,
+                history = baseline.history,
+                live = live,
+                alreadyUnlocked = baseline.unlockedBeforeGame[playerId].orEmpty() + celebrated[playerId].orEmpty(),
+            ).map { AchievementUnlock(playerId, it) }
+        }
+        if (unlocks.isEmpty()) return
+        celebrated = celebrated + unlocks.groupBy { it.playerId }.mapValues { (playerId, new) ->
+            celebrated[playerId].orEmpty() + new.map { it.achievement }
+        }
+        _state.update { it.copy(celebrations = it.celebrations + unlocks) }
+    }
+
+    /** Everything the finished game [finished] unlocked, whether or not it was celebrated mid-game. */
+    private fun achievementsOfGame(finished: GameSession): List<AchievementUnlock> {
+        val baseline = achievementBaseline ?: return emptyList()
+        return finished.config.playerIds.flatMap { playerId ->
+            AchievementEvaluator.newlyUnlocked(
+                playerId = playerId,
+                history = baseline.history,
+                live = finished,
+                alreadyUnlocked = baseline.unlockedBeforeGame[playerId].orEmpty(),
+            ).map { AchievementUnlock(playerId, it) }
+        }
+    }
+
+    /**
+     * After an undo: drops queued celebrations the rewound game no longer earns, so a banner never announces
+     * something just taken back. They stay celebrated, as an achievement shows at most once per game.
+     */
+    private fun dropRevokedCelebrations(live: GameSession) {
+        val baseline = achievementBaseline ?: return
+        val queued = _state.value.celebrations
+        if (queued.isEmpty()) return
+        val stillEarned = queued.map { it.playerId }.distinct().associateWith { playerId ->
+            AchievementEvaluator.newlyUnlocked(
+                playerId = playerId,
+                history = baseline.history,
+                live = live,
+                alreadyUnlocked = baseline.unlockedBeforeGame[playerId].orEmpty(),
+            ).toSet()
+        }
+        _state.update { state ->
+            state.copy(
+                celebrations = state.celebrations.filter {
+                    it.achievement in stillEarned[it.playerId].orEmpty()
+                },
+            )
+        }
+    }
+
+    /** [engine]'s session with the turn in progress appended, for evaluating achievements (never saved). */
+    private fun liveSession(engine: GameEngine, isBust: Boolean = false): GameSession {
+        val playerId = engine.getCurrentPlayerId()
+        return AchievementEvaluator.withTurnInProgress(
+            session = engine.toGameSession(),
+            playerId = playerId,
+            throws = engine.getCurrentTurnThrows(),
+            scoreBeforeTurn = engine.getPlayerScore(playerId),
+            scoreAfterTurn = engine.getCurrentPlayerScore(),
+            isBust = isBust,
+        )
+    }
+
+    /** The celebration on screen has had its time (or was tapped away): show the next one. */
+    fun dismissCelebration() {
+        _state.update { it.copy(celebrations = it.celebrations.drop(1)) }
     }
 
     /** Scoreboard mode: the player tapped the scoreboard view; show the game screen to enter their darts. */
@@ -470,6 +608,8 @@ class ActiveGameScreenModel(
             )
         }
 
+        celebrateNewAchievements(liveSession(newEngine, isBust = result is ThrowResult.Bust))
+
         // Auto-end turn on checkout (leg won) or Cricket win
         when (result) {
             is ThrowResult.Checkout -> endTurn()
@@ -514,6 +654,7 @@ class ActiveGameScreenModel(
                 showGameCompleteDialog = false,
                 showLegWonDialog = false,
                 pendingWinEngine = null,
+                gameAchievements = emptyList(),
             )
         }
         // In-progress darts are never saved: persist the state at the start of the reopened turn
@@ -535,8 +676,10 @@ class ActiveGameScreenModel(
                 showKnockoutDialog = false,
                 knockedOutPlayerIds = emptyList(),
                 pendingWinEngine = null,
+                gameAchievements = emptyList(),
             )
         }
+        dropRevokedCelebrations(liveSession(newEngine, isBust = rewind.lastThrowResult is ThrowResult.Bust))
         // In-progress darts are never saved: persist the state at the start of the reopened turn
         val turnStart = TurnRewind.turnStartSession(newEngine.toGameSession())
         if (turnStart != lastSaveRequested) saveGame(turnStart)
@@ -575,8 +718,14 @@ class ActiveGameScreenModel(
             }
         }
 
+        val endedSession = newEngine.toGameSession()
+        celebrateNewAchievements(endedSession)
+        if (result is TurnResult.MatchWon) {
+            _state.update { it.copy(gameAchievements = achievementsOfGame(endedSession)) }
+        }
+
         // Save game state
-        saveGame(newEngine.toGameSession())
+        saveGame(endedSession)
     }
 
     /**

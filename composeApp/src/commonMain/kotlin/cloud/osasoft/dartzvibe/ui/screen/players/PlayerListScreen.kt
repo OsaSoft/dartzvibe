@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -54,9 +57,14 @@ import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import cloud.osasoft.dartzvibe.LocalGameRepository
 import cloud.osasoft.dartzvibe.LocalPlayerRepository
 import cloud.osasoft.dartzvibe.data.model.Player
+import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
+import cloud.osasoft.dartzvibe.domain.achievements.Achievement
+import cloud.osasoft.dartzvibe.ui.screen.achievements.AchievementMedal
+import cloud.osasoft.dartzvibe.ui.screen.achievements.AchievementsScreen
 import cloud.osasoft.dartzvibe.ui.screen.game.NewGameScreen
 import cloud.osasoft.dartzvibe.ui.screen.popFrom
 import cloud.osasoft.dartzvibe.ui.screen.pushFrom
@@ -75,7 +83,8 @@ class PlayerListScreen(
     @Composable
     override fun Content() {
         val playerRepository = LocalPlayerRepository.current
-        val screenModel = rememberPlayerListScreenModel(playerRepository)
+        val gameRepository = LocalGameRepository.current
+        val screenModel = rememberPlayerListScreenModel(playerRepository, gameRepository)
         val state by screenModel.state.collectAsState()
         val navigator = LocalNavigator.currentOrThrow
 
@@ -86,6 +95,9 @@ class PlayerListScreen(
             onAddPlayer = { navigator.pushFrom(this@PlayerListScreen, AddEditPlayerScreen()) },
             onEditPlayer = { player ->
                 navigator.pushFrom(this@PlayerListScreen, AddEditPlayerScreen(playerId = player.id))
+            },
+            onOpenAchievements = { player ->
+                navigator.pushFrom(this@PlayerListScreen, AchievementsScreen(playerId = player.id))
             },
             onDeletePlayer = { screenModel.showDeleteConfirmation(it) },
             onConfirmDelete = { screenModel.confirmDeletePlayer() },
@@ -98,7 +110,8 @@ class PlayerListScreen(
 @Composable
 fun Screen.rememberPlayerListScreenModel(
     playerRepository: PlayerRepository,
-): PlayerListScreenModel = rememberScreenModel { PlayerListScreenModel(playerRepository) }
+    gameRepository: GameRepository,
+): PlayerListScreenModel = rememberScreenModel { PlayerListScreenModel(playerRepository, gameRepository) }
 
 @Suppress("ktlint:standard:function-naming")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class)
@@ -109,6 +122,7 @@ fun PlayerListContent(
     onBack: () -> Unit,
     onAddPlayer: () -> Unit,
     onEditPlayer: (Player) -> Unit,
+    onOpenAchievements: (Player) -> Unit = {},
     onDeletePlayer: (Player) -> Unit,
     onConfirmDelete: () -> Unit,
     onDismissDelete: () -> Unit,
@@ -209,7 +223,9 @@ fun PlayerListContent(
                             items(state.players, key = { it.id }) { player ->
                                 PlayerCard(
                                     player = player,
+                                    unlockedAchievements = state.unlockedAchievements[player.id] ?: 0,
                                     onEdit = { onEditPlayer(player) },
+                                    onOpenAchievements = { onOpenAchievements(player) },
                                     onDelete = { onDeletePlayer(player) },
                                 )
                             }
@@ -246,6 +262,8 @@ fun PlayerCard(
     player: Player,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    unlockedAchievements: Int = 0,
+    onOpenAchievements: () -> Unit = {},
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -290,6 +308,15 @@ fun PlayerCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                AssistChip(
+                    onClick = onOpenAchievements,
+                    label = { Text("$unlockedAchievements / ${Achievement.entries.size}") },
+                    leadingIcon = { AchievementMedal(unlocked = unlockedAchievements > 0, size = 20.dp) },
+                    modifier = Modifier.semantics {
+                        contentDescription =
+                            "Achievements: $unlockedAchievements of ${Achievement.entries.size} unlocked"
+                    },
+                )
             }
 
             // Actions
