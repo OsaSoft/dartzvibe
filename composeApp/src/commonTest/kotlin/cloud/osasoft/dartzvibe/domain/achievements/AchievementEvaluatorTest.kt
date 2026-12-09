@@ -350,6 +350,104 @@ class AchievementEvaluatorTest : FreeSpec({
         }
     }
 
+    "Roulette hit rate" - {
+        val targets = listOf(1, 2, 3, 4, 5, 6)
+
+        /** [rounds] holds each round's darts per player, in [players] order; round `i` aims at `targets[i]`. */
+        fun hitRateGame(
+            rounds: List<List<List<Throw>>>,
+            players: List<Uuid> = listOf(p1),
+            type: GameType = GameType.ROULETTE_ROUNDS,
+            status: GameStatus = GameStatus.COMPLETED,
+        ): GameSession {
+            val scores = players.associateWith { 0 }.toMutableMap()
+            val turns = rounds.flatMapIndexed { round, darts ->
+                players.zip(darts) { player, throws ->
+                    val before = scores.getValue(player)
+                    val points = throws.filter { it.segment == targets[round] }.sumOf { it.multiplier.value }
+                    scores[player] = before + points
+                    turn(player, *throws.toTypedArray(), before = before, after = before + points)
+                }
+            }
+            return game(
+                mode = GameMode.ROULETTE,
+                type = type,
+                players = players,
+                status = status,
+                rouletteTargets = targets,
+                legs = listOf(Leg(turns = turns)),
+            )
+        }
+
+        /** Solo rounds where round `i` puts `hits[i]` single darts on its target and misses the rest. */
+        fun soloHits(vararg hits: Int) = hits.mapIndexed { round, count ->
+            listOf(List(3) { dart -> if (dart < count) t(targets[round]) else miss })
+        }
+
+        withData(
+            nameFn = { (hits, expected) -> "Should ${if (expected) "" else "not "}unlock Hot Hand for hits $hits" },
+            // 6 turns, 9 hits: exactly 1.5 per turn
+            listOf(2, 1, 2, 1, 2, 1) to true,
+            // 5 turns, 8 hits: 1.6 per turn
+            listOf(2, 2, 2, 1, 1) to true,
+            // 5 turns, 7 hits: 1.4 per turn
+            listOf(2, 2, 1, 1, 1) to false,
+            // 4 turns, 6 hits: 1.5 per turn but under the 5-turn minimum
+            listOf(2, 1, 2, 1) to false,
+        ) { (hits, expected) ->
+            // GIVEN a finished solo game with those hits per turn
+            val session = hitRateGame(soloHits(*hits.toIntArray()))
+
+            // WHEN evaluated / THEN Hot Hand only at 1.5 hits per turn or more over 5+ turns
+            (Achievement.HOT_HAND in unlocked(session)) shouldBe expected
+        }
+
+        "Should count a treble as one hit, not three" {
+            // GIVEN five turns with one treble on the target each (15 points, 5 hits)
+            val session = hitRateGame(targets.take(5).map { listOf(listOf(t(it, Multiplier.TRIPLE), miss, miss)) })
+
+            // WHEN evaluated / THEN no Hot Hand (In the Black, scored on points, does unlock)
+            unlocked(session) shouldNotContain Achievement.HOT_HAND
+            unlocked(session) shouldContain Achievement.IN_THE_BLACK
+        }
+
+        "Should not unlock Hot Hand before the game is finished" {
+            // GIVEN five turns of two hits in a game still in progress
+            val session = hitRateGame(soloHits(2, 2, 2, 2, 2), status = GameStatus.IN_PROGRESS)
+
+            // WHEN evaluated / THEN no Hot Hand yet
+            unlocked(session) shouldNotContain Achievement.HOT_HAND
+        }
+
+        "Should average each player's own hits over their own turns in a Score game" {
+            // GIVEN a finished 2-player Score game: p1 hits twice a round, p2 once
+            val session = hitRateGame(
+                rounds = targets.take(5).map { target ->
+                    listOf(listOf(t(target), t(target), miss), listOf(t(target), miss, miss))
+                },
+                players = listOf(p1, p2),
+                type = GameType.ROULETTE_SCORE,
+            )
+
+            // WHEN evaluated / THEN p1 (2.0 per turn) has Hot Hand and p2 (1.0 per turn) doesn't
+            unlocked(session, player = p1) shouldContain Achievement.HOT_HAND
+            unlocked(session, player = p2) shouldNotContain Achievement.HOT_HAND
+        }
+
+        "Should not count darts on another round's target as hits" {
+            // GIVEN five turns of two darts each, all on the previous round's target (or 6 in round 1)
+            val session = hitRateGame(
+                (0 until 5).map { round ->
+                    val wrong = targets[(round + targets.size - 1) % targets.size]
+                    listOf(listOf(t(wrong), t(wrong), miss))
+                },
+            )
+
+            // WHEN evaluated / THEN no Hot Hand
+            unlocked(session) shouldNotContain Achievement.HOT_HAND
+        }
+    }
+
     "Parcheesi" - {
         "Should unlock Hitman for three knockouts dealt in one game" {
             // GIVEN three phantoms for Player 2, each before a Player 1 turn that caused it
