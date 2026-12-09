@@ -77,6 +77,11 @@ enum class Achievement(
     // ---- Roulette ----
     NEVER_MISS("Never Miss", "Hit the target in every turn of a game (5+ turns)", AchievementCategory.ROULETTE),
     IN_THE_BLACK("In the Black", "Finish a game with more points than turns (5+ turns)", AchievementCategory.ROULETTE),
+    BREAK_THE_BANK(
+        "Break the Bank",
+        "Finish a game averaging 2+ points per turn (5+ turns)",
+        AchievementCategory.ROULETTE,
+    ),
     PERFECT_TURN("Perfect Turn", "Hit the target with all 3 darts of a turn", AchievementCategory.ROULETTE),
     TRIPLE_THREAT("Triple Threat", "Score 9 points in one turn", AchievementCategory.ROULETTE),
     SHARPSHOOTER("Sharpshooter", "Hit the target with every dart for 3 turns in a row", AchievementCategory.ROULETTE),

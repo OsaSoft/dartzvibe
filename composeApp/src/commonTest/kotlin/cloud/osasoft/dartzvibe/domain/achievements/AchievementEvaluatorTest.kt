@@ -268,6 +268,7 @@ class AchievementEvaluatorTest : FreeSpec({
         fun rouletteGame(
             turnsOfP1: List<List<Throw>>,
             status: GameStatus = GameStatus.COMPLETED,
+            type: GameType = GameType.ROULETTE_ROUNDS,
         ): GameSession {
             // Solo game: each turn is one round, aimed at targets[round]
             val turns = turnsOfP1.foldIndexed(emptyList<Turn>()) { index, acc, throws ->
@@ -277,7 +278,7 @@ class AchievementEvaluatorTest : FreeSpec({
             }
             return game(
                 mode = GameMode.ROULETTE,
-                type = GameType.ROULETTE_ROUNDS,
+                type = type,
                 players = listOf(p1),
                 status = status,
                 rouletteTargets = targets,
@@ -320,6 +321,46 @@ class AchievementEvaluatorTest : FreeSpec({
             // WHEN evaluated / THEN In the Black (8 points in 5 turns), not Never Miss
             unlocked(session) shouldContain Achievement.IN_THE_BLACK
             unlocked(session) shouldNotContain Achievement.NEVER_MISS
+        }
+
+        "Should unlock Break the Bank with exactly twice as many points as turns" {
+            // GIVEN five rounds of two singles on the target
+            val session = rouletteGame(targets.map { listOf(t(it), t(it), miss) })
+
+            // WHEN evaluated / THEN Break the Bank (10 points in 5 turns), and In the Black too
+            unlocked(session) shouldContainAll listOf(Achievement.BREAK_THE_BANK, Achievement.IN_THE_BLACK)
+        }
+
+        "Should not unlock Break the Bank one point short of twice the turns" {
+            // GIVEN five rounds worth 9 points: one round has a single hit
+            val session = rouletteGame(
+                targets.mapIndexed { i, target -> if (i == 0) listOf(t(target)) else listOf(t(target), t(target)) },
+            )
+
+            // WHEN evaluated / THEN In the Black (9 points in 5 turns), but not Break the Bank
+            unlocked(session) shouldContain Achievement.IN_THE_BLACK
+            unlocked(session) shouldNotContain Achievement.BREAK_THE_BANK
+        }
+
+        "Should unlock Break the Bank in a Roulette score game" {
+            // GIVEN the score variant, five rounds worth 15 points
+            val session = rouletteGame(
+                targets.map { listOf(t(it, Multiplier.TRIPLE)) },
+                type = GameType.ROULETTE_SCORE,
+            )
+
+            // WHEN evaluated / THEN Break the Bank
+            unlocked(session) shouldContain Achievement.BREAK_THE_BANK
+        }
+
+        "Should not unlock Break the Bank in fewer than 5 turns or before the game is finished" {
+            // GIVEN four perfect rounds in a finished game, and five perfect rounds in a game still in progress
+            val short = rouletteGame(targets.take(4).map { List(3) { _ -> t(it) } })
+            val unfinished = rouletteGame(targets.map { List(3) { _ -> t(it) } }, status = GameStatus.IN_PROGRESS)
+
+            // WHEN evaluated / THEN neither unlocks Break the Bank
+            unlocked(short) shouldNotContain Achievement.BREAK_THE_BANK
+            unlocked(unfinished) shouldNotContain Achievement.BREAK_THE_BANK
         }
 
         "Should unlock Perfect Turn, Triple Threat and Sharpshooter" {

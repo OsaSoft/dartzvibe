@@ -282,6 +282,11 @@ object AchievementEvaluator {
             turns.size >= MIN_TURNS_FOR_WHOLE_GAME && turns.sumOf { it.points } > turns.size
         }
 
+        Achievement.BREAK_THE_BANK -> Rule.Feat(completedOnly = true, mode = GameMode.ROULETTE) { game, p ->
+            val turns = game.rouletteTurnsOf(p)
+            turns.size >= MIN_TURNS_FOR_WHOLE_GAME && turns.sumOf { it.points } >= 2 * turns.size
+        }
+
         Achievement.PERFECT_TURN -> Rule.Feat(mode = GameMode.ROULETTE) { game, p ->
             game.rouletteTurnsOf(p).any { it.isPerfect }
         }
