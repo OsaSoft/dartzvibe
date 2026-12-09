@@ -12,6 +12,7 @@ import cloud.osasoft.dartzvibe.data.repository.FakePlayerRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
 import cloud.osasoft.dartzvibe.util.currentTimeMillis
 import io.kotest.core.spec.style.FreeSpec
+import io.kotest.datatest.withData
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.Dispatchers
@@ -156,6 +157,7 @@ class HomeScreenModelTest : FreeSpec({
                 state.statisticsEnabled shouldBe true
                 state.headToHeadEnabled shouldBe true
                 state.leaderboardEnabled shouldBe true
+                state.achievementsEnabled shouldBe true
             }
         }
 
@@ -172,6 +174,7 @@ class HomeScreenModelTest : FreeSpec({
                 state.statisticsEnabled shouldBe false
                 state.headToHeadEnabled shouldBe false
                 state.leaderboardEnabled shouldBe false
+                state.achievementsEnabled shouldBe false
             }
         }
 
@@ -196,6 +199,35 @@ class HomeScreenModelTest : FreeSpec({
             }
         }
 
+        "Should enable Achievements for a player with no completed games once loaded" - {
+            withData(
+                nameFn = { it.first },
+                "no games" to null,
+                "only an in-progress game" to GameStatus.IN_PROGRESS,
+                "only an abandoned game" to GameStatus.ABANDONED,
+            ) { (_, gameStatus) ->
+                runTest {
+                    // GIVEN one player, with no games or only a game that isn't completed
+                    val playerRepo = FakePlayerRepository()
+                    val gameRepo = FakeGameRepository()
+                    val alice = makePlayer("Alice")
+                    playerRepo.insertPlayer(alice)
+                    gameStatus?.let { status ->
+                        gameRepo.insertSession(makeInProgressSession(listOf(alice.id)).copy(status = status))
+                    }
+                    val screenModel = HomeScreenModel(playerRepo, gameRepo)
+
+                    // WHEN state loads
+                    advanceUntilIdle()
+                    val state = screenModel.state.value
+
+                    // THEN Achievements is enabled (feats count mid-game), while Statistics needs a completed game
+                    state.achievementsEnabled shouldBe true
+                    state.statisticsEnabled shouldBe false
+                }
+            }
+        }
+
         "Should show no count when loading fails" {
             runTest {
                 // GIVEN a player repository whose flow throws
@@ -217,6 +249,7 @@ class HomeScreenModelTest : FreeSpec({
                 state.statisticsEnabled shouldBe false
                 state.headToHeadEnabled shouldBe false
                 state.leaderboardEnabled shouldBe false
+                state.achievementsEnabled shouldBe false
             }
         }
 

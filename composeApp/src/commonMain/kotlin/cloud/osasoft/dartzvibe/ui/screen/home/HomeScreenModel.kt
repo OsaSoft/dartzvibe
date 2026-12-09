@@ -48,6 +48,11 @@ data class HomeScreenState(
 
     val leaderboardEnabled: Boolean
         get() = isLoading || completedGameCount > 0
+
+    // Any player, even without games: an in-progress or abandoned game can already have earned some, and a new
+    // player can browse what there is to earn.
+    val achievementsEnabled: Boolean
+        get() = isLoading || playerCount > 0
 }
 
 @OptIn(ExperimentalUuidApi::class)
