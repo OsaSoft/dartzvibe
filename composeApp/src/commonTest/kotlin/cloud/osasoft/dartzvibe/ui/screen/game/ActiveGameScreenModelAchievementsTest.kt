@@ -290,11 +290,13 @@ class ActiveGameScreenModelAchievementsTest : FreeSpec({
             }
             advanceUntilIdle()
 
-            // THEN the results list Perfect Turn and Triple Threat (celebrated in round 1) beside Never Miss
+            // THEN the results list Perfect Turn and Triple Threat (celebrated in round 1) beside the whole-game feats:
+            // Never Miss, and Break the Bank for 13 points in 5 turns
             val achievements = model.state.value.gameAchievements.map { it.achievement }
             achievements shouldContain Achievement.PERFECT_TURN
             achievements shouldContain Achievement.TRIPLE_THREAT
             achievements shouldContain Achievement.NEVER_MISS
+            achievements shouldContain Achievement.BREAK_THE_BANK
         }
     }
 })
