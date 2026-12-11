@@ -46,12 +46,17 @@ enum class StatSection {
 class StatisticsScreenModel(
     private val playerRepository: PlayerRepository,
     private val gameRepository: GameRepository,
+    /** Player to show first (e.g. coming from a profile); the first player when null. */
+    initialPlayerId: Uuid? = null,
+    initialMode: GameMode = GameMode.CLASSIC,
 ) : ScreenModel {
 
     private val log = Logger.withTag("StatisticsScreenModel")
     private val calculator = StatisticsCalculator()
 
-    private val _state = MutableStateFlow(StatisticsScreenState())
+    private val _state = MutableStateFlow(
+        StatisticsScreenState(selectedPlayerId = initialPlayerId, selectedMode = initialMode),
+    )
     val state: StateFlow<StatisticsScreenState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
@@ -67,7 +72,9 @@ class StatisticsScreenModel(
             gameRepository.getAllGameSessions(),
         ) { players, games ->
             val currentState = _state.value
-            val selectedPlayerId = currentState.selectedPlayerId ?: players.firstOrNull()?.id
+            // A selected player that was deleted falls back to the first one
+            val selectedPlayerId = currentState.selectedPlayerId?.takeIf { id -> players.any { it.id == id } }
+                ?: players.firstOrNull()?.id
 
             val statistics = if (selectedPlayerId != null) {
                 calculator.calculatePlayerStatistics(

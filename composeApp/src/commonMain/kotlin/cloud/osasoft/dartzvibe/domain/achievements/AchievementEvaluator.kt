@@ -354,9 +354,6 @@ object AchievementEvaluator {
     private fun GameSession.turnsOf(playerId: Uuid): List<Turn> =
         legs.flatMap { leg -> leg.playerTurns.filter { it.playerId == playerId } }
 
-    private fun GameSession.isWonAgainstOpponents(playerId: Uuid): Boolean =
-        status == GameStatus.COMPLETED && winnerId == playerId && config.playerIds.size >= 2
-
     private fun GameSession.timesKnockedOut(playerId: Uuid): Int = legs.sumOf { leg ->
         val history = parcheesiLegHistory(leg)
         (history.turns.flatMap { it.knockouts } + history.unfinishedTurnKnockouts).count { it.playerId == playerId }
@@ -383,3 +380,8 @@ object AchievementEvaluator {
     private fun isBullseye(dart: Throw): Boolean = dart.segment == LEGACY_BULLSEYE_SEGMENT ||
         (dart.segment == BULL_SEGMENT && dart.multiplier == Multiplier.DOUBLE)
 }
+
+/** A completed game [playerId] won against at least one opponent: a solo game is never a win. */
+@OptIn(ExperimentalUuidApi::class)
+fun GameSession.isWonAgainstOpponents(playerId: Uuid): Boolean =
+    status == GameStatus.COMPLETED && winnerId == playerId && config.playerIds.size >= 2

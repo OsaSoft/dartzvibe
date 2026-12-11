@@ -93,6 +93,9 @@ class PlayerListScreen(
             showNewGameHint = fromNewGame,
             onBack = { navigator.popFrom(this@PlayerListScreen) },
             onAddPlayer = { navigator.pushFrom(this@PlayerListScreen, AddEditPlayerScreen()) },
+            onOpenPlayer = { player ->
+                navigator.pushFrom(this@PlayerListScreen, PlayerProfileScreen(playerId = player.id))
+            },
             onEditPlayer = { player ->
                 navigator.pushFrom(this@PlayerListScreen, AddEditPlayerScreen(playerId = player.id))
             },
@@ -121,6 +124,7 @@ fun PlayerListContent(
     showNewGameHint: Boolean = false,
     onBack: () -> Unit,
     onAddPlayer: () -> Unit,
+    onOpenPlayer: (Player) -> Unit,
     onEditPlayer: (Player) -> Unit,
     onOpenAchievements: (Player) -> Unit = {},
     onDeletePlayer: (Player) -> Unit,
@@ -224,6 +228,7 @@ fun PlayerListContent(
                                 PlayerCard(
                                     player = player,
                                     unlockedAchievements = state.unlockedAchievements[player.id] ?: 0,
+                                    onOpen = { onOpenPlayer(player) },
                                     onEdit = { onEditPlayer(player) },
                                     onOpenAchievements = { onOpenAchievements(player) },
                                     onDelete = { onDeletePlayer(player) },
@@ -260,6 +265,7 @@ fun PlayerListContent(
 @Composable
 fun PlayerCard(
     player: Player,
+    onOpen: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     unlockedAchievements: Int = 0,
@@ -272,7 +278,7 @@ fun PlayerCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onEdit() }
+                .clickable(onClickLabel = "Open profile") { onOpen() }
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

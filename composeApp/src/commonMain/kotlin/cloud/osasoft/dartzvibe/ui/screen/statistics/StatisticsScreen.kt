@@ -72,8 +72,12 @@ import cloud.osasoft.dartzvibe.util.formatDate
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
+/** Statistics per mode for one player at a time; opens on [initialPlayerId] and [initialMode] when given. */
 @OptIn(ExperimentalUuidApi::class)
-class StatisticsScreen : Screen {
+class StatisticsScreen(
+    private val initialPlayerId: Uuid? = null,
+    private val initialMode: GameMode = GameMode.CLASSIC,
+) : Screen {
 
     // Unique per instance: the ScreenModel store is keyed by it, so a new screen never reuses an old model
     override val key: ScreenKey = uniqueScreenKey
@@ -82,7 +86,7 @@ class StatisticsScreen : Screen {
     override fun Content() {
         val playerRepository = LocalPlayerRepository.current
         val gameRepository = LocalGameRepository.current
-        val screenModel = rememberStatisticsScreenModel(playerRepository, gameRepository)
+        val screenModel = rememberStatisticsScreenModel(playerRepository, gameRepository, initialPlayerId, initialMode)
         val state by screenModel.state.collectAsState()
         val navigator = LocalNavigator.currentOrThrow
 
@@ -99,11 +103,16 @@ class StatisticsScreen : Screen {
     }
 }
 
+@OptIn(ExperimentalUuidApi::class)
 @Composable
 fun Screen.rememberStatisticsScreenModel(
     playerRepository: PlayerRepository,
     gameRepository: GameRepository,
-): StatisticsScreenModel = rememberScreenModel { StatisticsScreenModel(playerRepository, gameRepository) }
+    initialPlayerId: Uuid? = null,
+    initialMode: GameMode = GameMode.CLASSIC,
+): StatisticsScreenModel = rememberScreenModel {
+    StatisticsScreenModel(playerRepository, gameRepository, initialPlayerId, initialMode)
+}
 
 @Suppress("ktlint:standard:function-naming")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class, ExperimentalLayoutApi::class)
@@ -475,14 +484,14 @@ private fun RecordSection(
 
 @Suppress("ktlint:standard:function-naming")
 @Composable
-private fun SectionTitle(title: String) {
+internal fun SectionTitle(title: String) {
     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     Spacer(modifier = Modifier.height(8.dp))
 }
 
 @Suppress("ktlint:standard:function-naming")
 @Composable
-private fun StatRow(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+internal fun StatRow(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -492,10 +501,11 @@ private fun StatRow(content: @Composable androidx.compose.foundation.layout.RowS
 
 @Suppress("ktlint:standard:function-naming")
 @Composable
-private fun StatCard(
+internal fun StatCard(
     title: String,
     value: String,
     modifier: Modifier = Modifier,
+    horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
 ) {
     Card(
         modifier = modifier,
@@ -505,7 +515,7 @@ private fun StatCard(
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = horizontalAlignment,
         ) {
             Text(
                 text = title,
