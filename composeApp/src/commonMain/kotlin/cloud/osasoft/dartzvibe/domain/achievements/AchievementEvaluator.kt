@@ -298,6 +298,13 @@ object AchievementEvaluator {
         Achievement.SHARPSHOOTER -> Rule.Feat(mode = GameMode.ROULETTE) { game, p ->
             game.rouletteTurnsOf(p).longestRun { it.isPerfect } >= SHARPSHOOTER_STREAK
         }
+
+        // Hits are darts on the target, whatever the multiplier (a treble is one hit), as in the Roulette hit rate
+        Achievement.HOT_HAND -> Rule.Feat(completedOnly = true, mode = GameMode.ROULETTE) { game, p ->
+            val turns = game.rouletteTurnsOf(p)
+            val hits = turns.sumOf { turn -> turn.dartOutcomes.count { it == DartOutcome.HIT } }
+            turns.size >= MIN_TURNS_FOR_WHOLE_GAME && hits * 2 >= turns.size * 3
+        }
     }
 
     /**

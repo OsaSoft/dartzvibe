@@ -85,4 +85,5 @@ enum class Achievement(
     PERFECT_TURN("Perfect Turn", "Hit the target with all 3 darts of a turn", AchievementCategory.ROULETTE),
     TRIPLE_THREAT("Triple Threat", "Score 9 points in one turn", AchievementCategory.ROULETTE),
     SHARPSHOOTER("Sharpshooter", "Hit the target with every dart for 3 turns in a row", AchievementCategory.ROULETTE),
+    HOT_HAND("Hot Hand", "Average 1.5+ hits per turn in a game (5+ turns)", AchievementCategory.ROULETTE),
 }
