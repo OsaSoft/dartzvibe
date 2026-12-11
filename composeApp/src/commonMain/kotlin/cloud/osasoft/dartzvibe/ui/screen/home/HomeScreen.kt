@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
@@ -51,6 +52,7 @@ import cloud.osasoft.dartzvibe.LocalGameRepository
 import cloud.osasoft.dartzvibe.LocalPlayerRepository
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
+import cloud.osasoft.dartzvibe.ui.screen.achievements.AchievementsScreen
 import cloud.osasoft.dartzvibe.ui.screen.game.ActiveGameScreen
 import cloud.osasoft.dartzvibe.ui.screen.game.NewGameScreen
 import cloud.osasoft.dartzvibe.ui.screen.leaderboard.LeaderboardScreen
@@ -102,6 +104,9 @@ class HomeScreen : Screen {
             onViewLeaderboard = {
                 navigator.pushFrom(this@HomeScreen, LeaderboardScreen())
             },
+            onViewAchievements = {
+                navigator.pushFrom(this@HomeScreen, AchievementsScreen())
+            },
             onManagePlayers = {
                 navigator.pushFrom(this@HomeScreen, PlayerListScreen())
             },
@@ -129,6 +134,7 @@ fun HomeScreenContent(
     onViewStatistics: () -> Unit,
     onViewHeadToHead: () -> Unit,
     onViewLeaderboard: () -> Unit,
+    onViewAchievements: () -> Unit,
     onManagePlayers: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -261,6 +267,17 @@ fun HomeScreenContent(
                 icon = Icons.Default.Leaderboard,
                 onClick = { if (!state.isLoading) onViewLeaderboard() },
                 enabled = state.leaderboardEnabled,
+                isPrimary = false,
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Achievements button: opens with a player selector, like Statistics
+            MenuButton(
+                text = "Achievements",
+                icon = Icons.Default.EmojiEvents,
+                onClick = { if (!state.isLoading) onViewAchievements() },
+                enabled = state.achievementsEnabled,
                 isPrimary = false,
             )
 

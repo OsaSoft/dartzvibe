@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -52,14 +54,18 @@ import cloud.osasoft.dartzvibe.domain.achievements.AchievementStatus
 import cloud.osasoft.dartzvibe.ui.screen.gamedetail.GameDetailScreen
 import cloud.osasoft.dartzvibe.ui.screen.popFrom
 import cloud.osasoft.dartzvibe.ui.screen.pushFrom
+import cloud.osasoft.dartzvibe.ui.screen.statistics.PlayerSelector
 import cloud.osasoft.dartzvibe.util.formatDate
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
-/** One player's achievements: unlocked ones with the date and a link to the game, locked ones with progress. */
+/**
+ * One player's achievements: unlocked ones with the date and a link to the game, locked ones with progress.
+ * Without a [playerId] (opened from Home) it shows a player selector that starts on the first player.
+ */
 @OptIn(ExperimentalUuidApi::class)
 class AchievementsScreen(
-    private val playerId: Uuid,
+    private val playerId: Uuid? = null,
 ) : Screen {
 
     // Unique per instance: the ScreenModel store is keyed by it, so a new screen never reuses an old model
@@ -76,6 +82,7 @@ class AchievementsScreen(
         AchievementsContent(
             state = state,
             onBack = { navigator.popFrom(this@AchievementsScreen) },
+            onSelectPlayer = screenModel::selectPlayer,
             onOpenGame = { gameId -> navigator.pushFrom(this@AchievementsScreen, GameDetailScreen(gameId)) },
         )
     }
@@ -87,7 +94,7 @@ class AchievementsScreen(
 fun Screen.rememberAchievementsScreenModel(
     playerRepository: PlayerRepository,
     gameRepository: GameRepository,
-    playerId: Uuid,
+    playerId: Uuid?,
 ): AchievementsScreenModel = rememberScreenModel {
     AchievementsScreenModel(playerRepository, gameRepository, playerId)
 }
@@ -99,6 +106,7 @@ fun AchievementsContent(
     state: AchievementsState,
     onBack: () -> Unit,
     onOpenGame: (Uuid) -> Unit,
+    onSelectPlayer: (Uuid) -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -106,7 +114,8 @@ fun AchievementsContent(
                 title = {
                     Column {
                         Text("Achievements")
-                        state.player?.let { player ->
+                        // With the player selector the name is already below the bar
+                        state.player?.takeUnless { state.canPickPlayer }?.let { player ->
                             Text(
                                 text = player.name,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -128,21 +137,47 @@ fun AchievementsContent(
             )
         },
     ) { padding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            when {
-                state.isLoading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-
-                state.error != null -> Text(
-                    text = "Error: ${state.error}",
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.align(Alignment.Center),
+            // Outside the loading/content switch, so it stays put while the list below changes player
+            // Hidden with no players to pick (all deleted while this screen sat in the back stack)
+            if (state.canPickPlayer && (state.isLoading || state.players.isNotEmpty())) {
+                PlayerSelector(
+                    players = state.players,
+                    selectedPlayer = state.player,
+                    onSelectPlayer = onSelectPlayer,
+                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 12.dp),
                 )
+                // The list scrolls under the pinned selector; the divider marks where it's cut
+                HorizontalDivider()
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                when {
+                    state.isLoading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
 
-                else -> AchievementList(state = state, onOpenGame = onOpenGame)
+                    state.error != null -> Text(
+                        text = "Error: ${state.error}",
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+
+                    state.canPickPlayer && state.player == null -> Text(
+                        text = "No players yet",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+
+                    // Keyed by player, so a newly picked player's list starts at the top, on their summary
+                    else -> key(state.player?.id) { AchievementList(state = state, onOpenGame = onOpenGame) }
+                }
             }
         }
     }
