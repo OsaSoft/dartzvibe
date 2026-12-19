@@ -32,7 +32,7 @@ composeApp/src/
 ├── commonMain/kotlin/cloud/osasoft/dartzvibe/
 │   ├── App.kt              # root composable; provides repositories as CompositionLocals
 │   ├── di/AppComponent.kt  # kotlin-inject (Android only, see DI below)
-│   ├── config/             # generated BuildInfo (version name); empty AppSettings object
+│   ├── config/             # BuildInfo (version name); generated into build/, no file in src
 │   ├── data/model/         # GameSession, GameConfig, Leg, Turn, Throw, enums, Player, AppSettingsData, statistics models, FixedDecimal
 │   ├── data/repository/    # Player, Game, AppSettings repositories (interface + Impl)
 │   ├── data/local/         # expect DatabaseDriverFactory / SettingsFactory
@@ -52,8 +52,7 @@ composeApp/src/
 └── iosMain/                # MainViewController (wires dependencies by hand), actuals
 ```
 
-- **DI:** kotlin-inject `AppComponent` is only used on Android (`DartzVibeApplication`). iOS builds its repositories by hand in `MainViewController.kt` (`IosAppDependencies`). Both pass the repositories to `App(...)`, which exposes them as `LocalXRepository` CompositionLocals.
-- **Template leftovers:** `Greeting`, `GreetingRepository`, `User`, `Platform`/`getPlatform`, `network/HttpClientFactory` and the Ktor dependencies come from the project template, and no feature uses them. They are still wired into `AppComponent` and have tests, so removing them means touching both. Don't build on them.
+- **DI:** kotlin-inject `AppComponent` is only used on Android (`DartzVibeApplication`), and KSP generates it for Android only. iOS builds its repositories by hand in `MainViewController.kt` (`IosAppDependencies`). Both pass the repositories to `App(...)`, which exposes them as `LocalXRepository` CompositionLocals.
 
 ## Docs and rules index
 
