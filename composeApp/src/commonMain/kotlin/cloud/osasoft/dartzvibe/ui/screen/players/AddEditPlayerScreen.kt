@@ -48,6 +48,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cloud.osasoft.dartzvibe.LocalPlayerRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
+import cloud.osasoft.dartzvibe.ui.components.PlayerAvatar
 import cloud.osasoft.dartzvibe.ui.screen.popFrom
 import cloud.osasoft.dartzvibe.ui.theme.AvatarColors
 import kotlin.uuid.ExperimentalUuidApi
@@ -155,20 +156,12 @@ fun AddEditPlayerContent(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(96.dp)
-                            .clip(CircleShape)
-                            .background(AvatarColors.getColor(state.avatarColor)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = state.name.firstOrNull()?.uppercase() ?: "?",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                    PlayerAvatar(
+                        name = state.name.ifEmpty { "?" },
+                        avatarColor = state.avatarColor,
+                        size = 96.dp,
+                        textStyle = MaterialTheme.typography.headlineLarge,
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))

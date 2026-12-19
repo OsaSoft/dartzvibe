@@ -600,7 +600,6 @@ class ActiveGameScreenModelTest : FreeSpec({
                 state.parcheesiTurnPoints shouldBe 0
                 // AND the turn row marks it: the dart as not counted, NO DOUBLE as the turn's status
                 state.parcheesiNonCountingDarts shouldBe listOf(true)
-                state.parcheesiNonCountingDarts.last() shouldBe true
                 state.isBounced shouldBe false
                 state.isWinningDartThrown shouldBe false
                 state.canThrow shouldBe true

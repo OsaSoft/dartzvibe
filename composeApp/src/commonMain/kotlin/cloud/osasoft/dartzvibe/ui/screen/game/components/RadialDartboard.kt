@@ -5,10 +5,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -50,8 +48,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
-
-private const val SWIPE_THRESHOLD_DP = 30f
 
 /** Padding around the whole input (multiplier buttons, board, swipe hint). */
 private val BoardPadding = 8.dp
@@ -254,27 +250,6 @@ fun RadialDartboard(
             ) {
                 Text("Miss", style = MaterialTheme.typography.labelSmall)
             }
-        }
-    }
-}
-
-@Suppress("ktlint:standard:function-naming")
-@Composable
-private fun MultiplierButtonsRow(
-    selectedMultiplier: Multiplier,
-    onMultiplierChange: (Multiplier) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        listOf(Multiplier.SINGLE, Multiplier.DOUBLE, Multiplier.TRIPLE).forEach { multiplier ->
-            MultiplierButton(
-                multiplier = multiplier,
-                isSelected = selectedMultiplier == multiplier,
-                onClick = { onMultiplierChange(multiplier) },
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 }

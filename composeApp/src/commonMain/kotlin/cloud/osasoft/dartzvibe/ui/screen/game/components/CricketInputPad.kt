@@ -75,7 +75,7 @@ fun CricketInputPad(
             modifier = Modifier.padding(KeypadPadding),
             top = {
                 if (showMultiplierButtons) {
-                    KeypadMultiplierRow(
+                    MultiplierButtonsRow(
                         selectedMultiplier = selectedMultiplier,
                         onMultiplierChange = onMultiplierChange,
                     )

@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -30,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import cloud.osasoft.dartzvibe.data.model.CricketSegments
 import cloud.osasoft.dartzvibe.data.model.CricketState
 import cloud.osasoft.dartzvibe.data.model.Player
-import cloud.osasoft.dartzvibe.ui.theme.AvatarColors
+import cloud.osasoft.dartzvibe.ui.components.PlayerAvatar
 import cloud.osasoft.dartzvibe.ui.theme.brandColors
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -103,20 +102,12 @@ fun CricketScoreboard(
                     ) {
                         if (player != null) {
                             val avatar = @Composable {
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (compact) 20.dp else 24.dp)
-                                        .clip(CircleShape)
-                                        .background(AvatarColors.getColor(player.avatarColor)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = player.name.first().uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
+                                PlayerAvatar(
+                                    name = player.name,
+                                    avatarColor = player.avatarColor,
+                                    size = if (compact) 20.dp else 24.dp,
+                                    textStyle = MaterialTheme.typography.labelSmall,
+                                )
                             }
                             // A long name shrinks to fit the column before it's cut (issue #37)
                             val name = @Composable { nameModifier: Modifier ->
