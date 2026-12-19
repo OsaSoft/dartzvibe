@@ -63,8 +63,7 @@ sealed class TurnResult {
  * Core game engine that manages game state and logic.
  * This class is immutable - operations return new engine instances.
  *
- * Delegates mode-specific logic to [ModeEngine] implementations:
- * [ClassicModeEngine], [ParcheesiModeEngine], and [CricketModeEngine].
+ * Delegates mode-specific logic to a [ModeEngine], one implementation per [GameMode] (see [fromSession]).
  */
 @OptIn(ExperimentalUuidApi::class)
 class GameEngine private constructor(
