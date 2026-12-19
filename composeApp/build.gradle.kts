@@ -17,8 +17,10 @@ val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
-val hasReleaseSigning = keystorePropertiesFile.exists() &&
-    keystoreProperties["storePassword"].toString().isNotEmpty()
+
+// Release signing needs all four properties. Without them (CI, fresh checkouts) the release build is left unsigned.
+val hasReleaseSigning = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    .none { keystoreProperties.getProperty(it).isNullOrBlank() }
 
 kotlin {
     // Set language and API version for all targets to help IntelliJ recognize Kotlin 2.0+ APIs
@@ -131,10 +133,10 @@ android {
     signingConfigs {
         create("release") {
             if (hasReleaseSigning) {
-                storeFile = file(keystoreProperties["storeFile"].toString())
-                storePassword = keystoreProperties["storePassword"].toString()
-                keyAlias = keystoreProperties["keyAlias"].toString()
-                keyPassword = keystoreProperties["keyPassword"].toString()
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
             }
         }
     }
