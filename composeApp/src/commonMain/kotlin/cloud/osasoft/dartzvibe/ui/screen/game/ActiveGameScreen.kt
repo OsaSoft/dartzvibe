@@ -735,7 +735,7 @@ private fun GameHeader(
         isCricket = state.session?.config?.gameMode == GameMode.CRICKET,
         cricketTurnSummary = state.cricketTurnSummary,
         rouletteTurnPoints = state.rouletteTurnPoints,
-        turnTotal = state.parcheesiTurnPoints,
+        turnTotal = state.parcheesiTurnPoints ?: state.classicTurnPoints,
         nonCountingDarts = state.parcheesiNonCountingDarts,
         compact = hasCheckoutSlot || cricketRowHeight != null,
         modifier = Modifier

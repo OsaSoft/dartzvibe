@@ -479,6 +479,45 @@ class ActiveGameScreenModelTest : FreeSpec({
             }
         }
 
+        "Should count Classic darts before doubling in as 0 in the live turn total" {
+            runTest {
+                // GIVEN a Classic 301 double-in game
+                val (screenModel, _) = configScreenModel(
+                    GameConfig(
+                        gameType = GameType.CLASSIC_301,
+                        gameMode = GameMode.CLASSIC,
+                        doubleIn = true,
+                        doubleOut = false,
+                        playerIds = listOf(roulettePlayer1Id, roulettePlayer2Id),
+                    ),
+                )
+
+                // WHEN P1 throws T20 without having doubled in
+                screenModel.onScoreSelect(20, Multiplier.TRIPLE)
+
+                // THEN the live turn total is 0, matching the unchanged score
+                screenModel.state.value.currentPlayerScore shouldBe 301
+                screenModel.state.value.classicTurnPoints shouldBe 0
+
+                // WHEN P1 doubles in with D20 and adds a T20
+                screenModel.onScoreSelect(20, Multiplier.DOUBLE)
+                screenModel.onScoreSelect(20, Multiplier.TRIPLE)
+
+                // THEN only the darts from the double onwards count
+                screenModel.state.value.classicTurnPoints shouldBe 100
+
+                // WHEN the turn ends
+                screenModel.endTurn()
+                advanceUntilIdle()
+
+                // THEN the "Last:" line agrees, and the next player's turn starts at 0
+                val state = screenModel.state.value
+                state.getLastTurn(roulettePlayer1Id).label(isCountUp = false) shouldBe "Last: 100"
+                state.classicTurnPoints shouldBe 0
+                state.parcheesiTurnPoints shouldBe null
+            }
+        }
+
         "Should count darts before doubling in as 0 under double-in" {
             runTest {
                 // GIVEN a Parcheesi 301 double-in game

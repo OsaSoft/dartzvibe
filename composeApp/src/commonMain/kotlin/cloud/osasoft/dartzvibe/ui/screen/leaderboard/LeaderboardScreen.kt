@@ -50,7 +50,6 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cloud.osasoft.dartzvibe.LocalGameRepository
 import cloud.osasoft.dartzvibe.LocalPlayerRepository
-import cloud.osasoft.dartzvibe.data.model.FixedDecimal
 import cloud.osasoft.dartzvibe.data.model.GameMode
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
@@ -135,20 +134,24 @@ fun LeaderboardContent(
                 }
             }
 
-            // Sort metric chips
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LeaderboardSortMetric.entries.forEach { metric ->
-                    FilterChip(
-                        selected = state.sortMetric == metric,
-                        onClick = { onSelectMetric(metric) },
-                        label = { Text(metric.displayName) },
-                    )
+            // Sort metric chips; a solo-only mode has just its own metric, so there is nothing to choose
+            if (state.availableMetrics.size > 1) {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    state.availableMetrics.forEach { metric ->
+                        FilterChip(
+                            selected = state.sortMetric == metric,
+                            onClick = { onSelectMetric(metric) },
+                            label = { Text(metric.displayName) },
+                        )
+                    }
                 }
+            } else {
+                Spacer(modifier = Modifier.height(8.dp))
             }
 
             Box(modifier = Modifier.fillMaxSize()) {
@@ -259,7 +262,7 @@ private fun LeaderboardCard(
                             fontWeight = if (entry.rank <= 3) FontWeight.Bold else FontWeight.Normal,
                         )
                         Text(
-                            text = "${entry.statistics.gamesWon}/${entry.statistics.gamesPlayed} games won",
+                            text = entry.recordLabel,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -360,7 +363,7 @@ private fun getPrimaryStatValue(
     metric: LeaderboardSortMetric,
 ): String = when (metric) {
     LeaderboardSortMetric.PRIMARY -> entry.statistics.modeStats?.primaryMetricDisplay ?: "-"
-    LeaderboardSortMetric.WIN_RATE -> "${formatDecimal(entry.statistics.winRate)}%"
+    LeaderboardSortMetric.WIN_RATE -> entry.statistics.winRateDisplay
     LeaderboardSortMetric.GAMES_WON -> entry.statistics.gamesWon.toString()
 }
 
@@ -372,5 +375,3 @@ private fun getPrimaryStatLabel(
     LeaderboardSortMetric.PRIMARY -> entry.statistics.modeStats?.primaryMetricLabel ?: metric.displayName
     else -> metric.displayName
 }
-
-private fun formatDecimal(value: FixedDecimal): String = value.format(1)

@@ -38,7 +38,17 @@ data class LeaderboardEntry(
     val player: Player,
     val statistics: PlayerStatistics,
     val rank: Int,
-)
+) {
+    /** The line under the name: the win record over the games with opponents, or just the games played alone. */
+    val recordLabel: String
+        get() = if (statistics.gamesWithOpponents > 0) {
+            "${statistics.gamesWon}/${statistics.gamesWithOpponents} games won"
+        } else if (statistics.gamesPlayed == 1) {
+            "1 solo game"
+        } else {
+            "${statistics.gamesPlayed} solo games"
+        }
+}
 
 @OptIn(ExperimentalUuidApi::class)
 data class LeaderboardScreenState(
@@ -48,7 +58,11 @@ data class LeaderboardScreenState(
     val sortMetric: LeaderboardSortMetric = LeaderboardSortMetric.PRIMARY,
     val isLoading: Boolean = true,
     val error: String? = null,
-)
+) {
+    /** The ranking axes [selectedMode] offers: a mode always played alone has no wins to rank on. */
+    val availableMetrics: List<LeaderboardSortMetric>
+        get() = if (selectedMode.isSoloOnly) listOf(LeaderboardSortMetric.PRIMARY) else LeaderboardSortMetric.entries
+}
 
 @OptIn(ExperimentalUuidApi::class)
 class LeaderboardScreenModel(
@@ -102,7 +116,12 @@ class LeaderboardScreenModel(
     fun selectMode(mode: GameMode) {
         if (mode == _state.value.selectedMode) return
 
-        _state.update { it.copy(selectedMode = mode) }
+        // A win metric doesn't carry over to a solo-only mode, where it isn't offered
+        _state.update {
+            val moved = it.copy(selectedMode = mode)
+            moved.takeIf { moved.sortMetric in moved.availableMetrics }
+                ?: moved.copy(sortMetric = LeaderboardSortMetric.PRIMARY)
+        }
         loadData()
     }
 
@@ -130,11 +149,18 @@ class LeaderboardScreenModel(
                     it.value.modeStats?.primaryMetric ?: FixedDecimal.ZERO
                 }
 
+            // Players who only played alone have no win record ("-"): they rank below a real 0
             LeaderboardSortMetric.WIN_RATE ->
-                playersWithGames.entries.sortedByDescending { it.value.winRate }
+                playersWithGames.entries.sortedWith(
+                    compareByDescending<Map.Entry<Player, PlayerStatistics>> { it.value.gamesWithOpponents > 0 }
+                        .thenByDescending { it.value.winRate },
+                )
 
             LeaderboardSortMetric.GAMES_WON ->
-                playersWithGames.entries.sortedByDescending { it.value.gamesWon }
+                playersWithGames.entries.sortedWith(
+                    compareByDescending<Map.Entry<Player, PlayerStatistics>> { it.value.gamesWithOpponents > 0 }
+                        .thenByDescending { it.value.gamesWon },
+                )
         }
 
         return sorted.mapIndexed { index, entry ->

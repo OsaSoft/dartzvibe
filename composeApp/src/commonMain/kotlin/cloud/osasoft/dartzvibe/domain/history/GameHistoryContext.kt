@@ -149,6 +149,9 @@ data class CricketDartEffect(
 ) {
     val outcome: DartOutcome
         get() = if (marksAdded > 0 || pointsScored > 0) DartOutcome.HIT else noEffectOutcome(dart)
+
+    /** Every mark of the dart that counted: the ones added plus the ones beyond three that scored. */
+    val marks: Int get() = marksAdded + if (pointsScored > 0) pointsScored / dart.segment else 0
 }
 
 /**

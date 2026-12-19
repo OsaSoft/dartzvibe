@@ -25,24 +25,21 @@ sealed interface LastTurn {
     companion object {
         /**
          * [playerId]'s last real turn in [leg]. Parcheesi knockout phantoms are skipped ([Leg.playerTurns]), so a
-         * knocked-out player keeps their own last turn. A Parcheesi bounce reads [Bounce]. Roulette counts the points
-         * the turn added (darts off the target score nothing), Parcheesi the points its darts counted
-         * ([ParcheesiRules.turnPoints]); every other mode counts the darts' total.
+         * knocked-out player keeps their own last turn. A Parcheesi bounce reads [Bounce]. The points are the ones the
+         * turn scored under [config]'s mode ([scoredTurns]), not the darts' total: darts before doubling in, Roulette
+         * darts off the target and Cricket darts that only mark score nothing.
          */
         @OptIn(ExperimentalUuidApi::class)
         fun of(
             leg: Leg,
             playerId: Uuid,
-            isRoulette: Boolean,
-            parcheesiConfig: GameConfig? = null,
+            config: GameConfig,
         ): LastTurn {
-            val turn = leg.playerTurns.lastOrNull { it.playerId == playerId } ?: return None
+            val scored = scoredTurns(leg, config).lastOrNull { it.turn.playerId == playerId } ?: return None
             return when {
-                turn.isBust -> Bust
-                turn.isBounce -> Bounce
-                isRoulette -> Score(turn.scoreAfterTurn - turn.scoreBeforeTurn)
-                parcheesiConfig != null -> Score(ParcheesiRules.turnPoints(turn, parcheesiConfig))
-                else -> Score(turn.totalScore)
+                scored.turn.isBust -> Bust
+                scored.turn.isBounce -> Bounce
+                else -> Score(scored.points)
             }
         }
     }
