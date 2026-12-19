@@ -75,7 +75,6 @@ Built with Kotlin Multiplatform and Compose Multiplatform.
 | Navigation | Voyager |
 | Dependency Injection | kotlin-inject |
 | Database | SQLDelight |
-| Networking | Ktor Client |
 | Testing | Kotest |
 
 ## Building from Source

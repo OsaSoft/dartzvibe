@@ -9,9 +9,6 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# Ktor OkHttp engine - loaded via ServiceLoader
--keep class io.ktor.client.engine.okhttp.OkHttpEngineContainer
-
 # Voyager screen classes - serialized for process death restoration
 # Screens with constructor parameters must keep their constructors
 -keep class cloud.osasoft.dartzvibe.ui.screen.** extends cafe.adriel.voyager.core.screen.Screen {

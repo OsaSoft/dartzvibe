@@ -44,9 +44,6 @@ kotlin {
             implementation(compose.preview)
             implementation(libs.androidx.activity.compose)
 
-            // Ktor engine for Android
-            implementation(libs.ktor.client.okhttp)
-
             // Coroutines Android
             implementation(libs.kotlinx.coroutines.android)
 
@@ -55,9 +52,6 @@ kotlin {
         }
 
         iosMain.dependencies {
-            // Ktor engine for iOS
-            implementation(libs.ktor.client.darwin)
-
             // SQLDelight Native driver
             implementation(libs.sqldelight.native)
         }
@@ -71,17 +65,9 @@ kotlin {
             implementation(libs.compose.ui.backhandler)
             implementation(compose.components.resources)
             implementation(compose.components.uiToolingPreview)
-            implementation(libs.androidx.lifecycle.viewmodelCompose)
-            implementation(libs.androidx.lifecycle.runtimeCompose)
 
             // DI - kotlin-inject runtime
             implementation(libs.kotlinInject.runtime)
-
-            // Networking - Ktor Client
-            implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.contentNegotiation)
-            implementation(libs.ktor.serialization.kotlinxJson)
-            implementation(libs.ktor.client.logging)
 
             // Serialization
             implementation(libs.kotlinx.serialization.json)
@@ -94,7 +80,6 @@ kotlin {
 
             // Settings/Preferences
             implementation(libs.multiplatformSettings)
-            implementation(libs.multiplatformSettings.noArg)
             implementation(libs.multiplatformSettings.coroutines)
 
             // Navigation
@@ -105,9 +90,6 @@ kotlin {
             // SQLDelight
             implementation(libs.sqldelight.runtime)
             implementation(libs.sqldelight.coroutines)
-
-            // Date/Time
-            implementation(libs.kotlinx.datetime)
         }
 
         commonTest.dependencies {
@@ -116,7 +98,6 @@ kotlin {
             // Kotest
             implementation(libs.kotest.framework.engine)
             implementation(libs.kotest.assertions.core)
-            implementation(libs.kotest.property)
 
             // Coroutines testing
             implementation(libs.kotlinx.coroutines.test)
@@ -136,12 +117,9 @@ kotlin {
     }
 }
 
-// KSP configuration for kotlin-inject
+// KSP configuration for kotlin-inject. Android only: iOS wires its dependencies by hand in MainViewController.kt.
 dependencies {
-    // kotlin-inject compiler for each target
     add("kspAndroid", libs.kotlinInject.compiler)
-    add("kspIosArm64", libs.kotlinInject.compiler)
-    add("kspIosSimulatorArm64", libs.kotlinInject.compiler)
 }
 
 android {
