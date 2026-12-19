@@ -557,57 +557,87 @@ private fun comparisonRows(
             p2.legWinRate,
         )
 
-    // A couple of mode-specific extras when both players are in the same mode.
-    if (m1 is ModeStatistics.Classic && m2 is ModeStatistics.Classic) {
-        rows += CompRow(
-            "Best Checkout",
-            m1.bestCheckout?.value?.toString() ?: "-",
-            m2.bestCheckout?.value?.toString() ?: "-",
-            FixedDecimal.fromInt(m1.bestCheckout?.value ?: 0),
-            FixedDecimal.fromInt(m2.bestCheckout?.value ?: 0),
-        )
-        rows +=
+    rows += modeComparisonRows(m1, m2)
+    return rows
+}
+
+/**
+ * The mode's own extra rows, when both players' statistics are of the same mode. Exhaustive over [ModeStatistics], so
+ * a new mode has to say which rows it compares.
+ */
+private fun modeComparisonRows(
+    m1: ModeStatistics?,
+    m2: ModeStatistics?,
+): List<CompRow> = when (m1) {
+    is ModeStatistics.Classic -> if (m2 is ModeStatistics.Classic) {
+        listOf(
+            CompRow(
+                "Best Checkout",
+                m1.bestCheckout?.value?.toString() ?: "-",
+                m2.bestCheckout?.value?.toString() ?: "-",
+                FixedDecimal.fromInt(m1.bestCheckout?.value ?: 0),
+                FixedDecimal.fromInt(m2.bestCheckout?.value ?: 0),
+            ),
             CompRow(
                 "180s",
                 m1.count180s.toString(),
                 m2.count180s.toString(),
                 FixedDecimal.fromInt(m1.count180s),
                 FixedDecimal.fromInt(m2.count180s),
-            )
+            ),
+        )
+    } else {
+        emptyList()
     }
-    if (m1 is ModeStatistics.Parcheesi && m2 is ModeStatistics.Parcheesi) {
-        rows +=
+
+    is ModeStatistics.Parcheesi -> if (m2 is ModeStatistics.Parcheesi) {
+        listOf(
             CompRow(
                 "Knockouts Dealt",
                 m1.knockoutsDealt.toString(),
                 m2.knockoutsDealt.toString(),
                 FixedDecimal.fromInt(m1.knockoutsDealt),
                 FixedDecimal.fromInt(m2.knockoutsDealt),
-            )
+            ),
+        )
+    } else {
+        emptyList()
     }
-    if (m1 is ModeStatistics.Cricket && m2 is ModeStatistics.Cricket) {
-        rows +=
+
+    is ModeStatistics.Cricket -> if (m2 is ModeStatistics.Cricket) {
+        listOf(
             CompRow(
                 "Close Rate",
                 "${m1.closeRate.format(1)}%",
                 "${m2.closeRate.format(1)}%",
                 m1.closeRate,
                 m2.closeRate,
-            )
-        rows += CompRow("Hit Rate", "${m1.hitRate.format(1)}%", "${m2.hitRate.format(1)}%", m1.hitRate, m2.hitRate)
+            ),
+            CompRow("Hit Rate", "${m1.hitRate.format(1)}%", "${m2.hitRate.format(1)}%", m1.hitRate, m2.hitRate),
+        )
+    } else {
+        emptyList()
     }
-    if (m1 is ModeStatistics.Roulette && m2 is ModeStatistics.Roulette) {
-        rows += CompRow("Hit Rate", "${m1.hitRate.format(1)}%", "${m2.hitRate.format(1)}%", m1.hitRate, m2.hitRate)
-        rows +=
+
+    is ModeStatistics.Roulette -> if (m2 is ModeStatistics.Roulette) {
+        listOf(
+            CompRow("Hit Rate", "${m1.hitRate.format(1)}%", "${m2.hitRate.format(1)}%", m1.hitRate, m2.hitRate),
             CompRow(
                 "Best Round",
                 m1.bestRoundScore.toString(),
                 m2.bestRoundScore.toString(),
                 FixedDecimal.fromInt(m1.bestRoundScore),
                 FixedDecimal.fromInt(m2.bestRoundScore),
-            )
+            ),
+        )
+    } else {
+        emptyList()
     }
-    return rows
+
+    // A solo mode: Head-to-Head doesn't offer it (H2H_MODES)
+    is ModeStatistics.CheckoutPractice -> emptyList()
+
+    null -> emptyList()
 }
 
 @Suppress("ktlint:standard:function-naming")

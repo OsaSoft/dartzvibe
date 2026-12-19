@@ -62,12 +62,6 @@ data class NewGameState(
     val rouletteRoundsOptions: List<Int> = listOf(5, 10, 15, 20)
 
     val rouletteScoreOptions: List<Int> = listOf(15, 20, 30, 50)
-
-    val isCheckoutPractice: Boolean
-        get() = gameMode == GameMode.CHECKOUT_PRACTICE
-
-    val isRoulette: Boolean
-        get() = gameMode == GameMode.ROULETTE
 }
 
 @OptIn(ExperimentalUuidApi::class)
@@ -109,11 +103,8 @@ class NewGameScreenModel(
             } else {
                 gameMode.supportedTypes.first()
             }
-            val newPlayerIds = if (gameMode == GameMode.CHECKOUT_PRACTICE && state.selectedPlayerIds.size > 1) {
-                state.selectedPlayerIds.take(1)
-            } else {
-                state.selectedPlayerIds
-            }
+            // A mode that takes fewer players keeps the first ones (Checkout Practice: one)
+            val newPlayerIds = state.selectedPlayerIds.take(gameMode.maxPlayers)
             state.copy(gameMode = gameMode, gameType = newType, selectedPlayerIds = newPlayerIds)
         }
     }

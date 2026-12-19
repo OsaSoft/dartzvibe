@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -37,7 +36,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cloud.osasoft.dartzvibe.data.model.AppSettingsData
@@ -169,42 +167,16 @@ private fun WinDialog(
         ) {
             Text("$winnerName wins the leg!", style = MaterialTheme.typography.bodyMedium)
         }
-    } else if (state.isRoulette) {
-        // Final scores and winner come from the state after the last turn; the screen behind keeps the round
-        WinDialogCard(
-            title = "Roulette Complete!",
-            confirmLabel = "Finish",
-            onConfirm = onDismissGameComplete,
-            onUndo = undoWin,
-        ) {
-            RouletteResults(state = state.resultState)
-            GameAchievements(state = state)
-        }
-    } else if (state.isCheckoutPractice) {
-        WinDialogCard(
-            title = "Practice Complete!",
-            confirmLabel = "Finish",
-            onConfirm = onDismissGameComplete,
-            onUndo = undoWin,
-        ) {
-            CheckoutPracticeResults(state = state.resultState)
-            GameAchievements(state = state)
-        }
     } else {
-        val result = state.lastTurnResult as? TurnResult.MatchWon
-        val winnerName = result?.let { state.getPlayer(it.winnerId)?.name } ?: "Player"
+        // A win dialog only comes from a turn of a loaded game, so the session and its mode are there
+        val modeUi = state.modeUi ?: return
         WinDialogCard(
-            title = "Game Over!",
+            title = modeUi.gameCompleteTitle,
             confirmLabel = "Finish",
             onConfirm = onDismissGameComplete,
             onUndo = undoWin,
         ) {
-            Text(
-                text = "$winnerName wins the match!",
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            modeUi.GameCompleteContent(state = state)
             GameAchievements(state = state)
         }
     }
@@ -241,25 +213,18 @@ private fun GameTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val config = state.session?.config
+                val modeUi = state.modeUi
                 Text(
-                    when {
-                        state.isCheckoutPractice -> "Checkout Practice"
-
-                        state.isRoulette -> "Roulette"
-
-                        else ->
-                            state.session
-                                ?.config
-                                ?.gameType
-                                ?.displayName ?: "Game"
-                    },
+                    // "Game" until the session is loaded
+                    if (config != null && modeUi != null) modeUi.title(config) else "Game",
                     fontWeight = FontWeight.Bold,
                     // Three actions leave a 360 dp phone little room: "Checkout Practice" must not wrap
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val isSoloGame = state.session?.config?.playerIds?.size == 1
-                if (isSoloGame && !state.isCheckoutPractice && !state.isRoulette) {
+                val isSoloGame = config?.playerIds?.size == 1
+                if (isSoloGame && modeUi?.showsSoloIcon == true) {
                     Image(
                         painter = painterResource(Res.drawable.forever_alone_bw),
                         contentDescription = "Forever alone",

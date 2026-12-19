@@ -42,7 +42,7 @@ composeApp/src/
 │   ├── domain/achievements/ # achievement catalog and AchievementEvaluator (derived from saved games, nothing stored)
 │   ├── ui/components/      # shared by several screens: PlayerAvatar, GameModeChips, LoadingOrError
 │   ├── ui/screen/<feature>/            # Voyager Screen + ScreenModel pairs
-│   ├── ui/screen/game/                 # the game screen, split by concern: ActiveGameScreen (screen + content), GameScaffold (top bar, win dialog), GameLayout (header-then-input), GameModeContent (per-mode header, input, results), ActiveGameState, GameAchievementTracker
+│   ├── ui/screen/game/                 # the game screen, split by concern: ActiveGameScreen (screen + content), GameScaffold (top bar, win dialog), GameLayout (header-then-input), GameModeUi and NewGameModeUi (the one exhaustive per-mode `when` each for the game screen and New Game), GameModeContent (the per-mode headers and results they use), ActiveGameState, GameAchievementTracker
 │   ├── ui/screen/game/components/      # current turn row and throw chips, keypad, radial dartboard, Cricket pad, Roulette quick-input pad, MultiplierButton, scoreboards, checkout hint
 │   ├── ui/theme/           # Theme.kt, MultiplierColors, BrandColors, ResultColors, AvatarColors
 │   └── util/               # expect TimeUtils (currentTimeMillis, formatDate, formatDateTime), KeepScreenOn, LightSystemBarIcons

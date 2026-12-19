@@ -70,6 +70,8 @@ internal fun GameBody(
             )
         }
     } else {
+        // No session: nothing to lay out (a failed load always has its error, shown above)
+        val modeUi = state.modeUi ?: return
         BoxWithConstraints(modifier = modifier) {
             // The screen's height without the bars: stable for the whole game
             val viewportHeight = maxHeight
@@ -78,13 +80,13 @@ internal fun GameBody(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scrollState),
-                // Cricket: on short phones the scoreboard rows shrink so the pad fits below them
-                shrink = cricketHeaderShrink(state = state, showMultiplierButtons = settings.showMultiplierButtons),
+                shrink = modeUi.headerShrink(state = state, showMultiplierButtons = settings.showMultiplierButtons),
                 onHeaderHeight = onHeaderHeight,
                 onFreeBelowInput = onFreeBelowInput,
                 header = { cricketRowHeight ->
                     GameHeader(
                         state = state,
+                        modeUi = modeUi,
                         showCheckoutHints = settings.showCheckoutHints,
                         showKnockoutHints = settings.showKnockoutHints,
                         cricketRowHeight = cricketRowHeight,
@@ -94,10 +96,10 @@ internal fun GameBody(
                 input = { heightLeft ->
                     GameInput(
                         state = state,
+                        modeUi = modeUi,
                         settings = settings,
-                        // Classic, Parcheesi, Checkout Practice and Cricket fit the input to the height their fixed
-                        // rows leave, so short phones don't scroll; Roulette keeps main's layout
-                        maxHeight = heightLeft.takeIf { state.hasCheckoutSlot || state.isCricket },
+                        // Most modes fit the input to the height their fixed rows leave, so short phones don't scroll
+                        maxHeight = heightLeft.takeIf { modeUi.fitsInputToHeight },
                         onMultiplierChange = onMultiplierChange,
                         onScoreSelect = onScoreSelect,
                         onMiss = onMiss,
@@ -113,7 +115,7 @@ internal fun GameBody(
  * How the header may shrink on a short screen: its [rows] flexible rows (the Cricket scoreboard's) shrink, down to
  * [minRowHeight], so the input gets [inputHeight].
  */
-private data class HeaderShrink(
+internal data class HeaderShrink(
     val rows: Int,
     val inputHeight: Dp,
     val minRowHeight: Dp,
@@ -121,14 +123,14 @@ private data class HeaderShrink(
 
 /**
  * Cricket's [HeaderShrink]: the scoreboard's rows give way so the Cricket pad gets keys [CricketTargetKeyHeight]
- * tall. Null in the other modes, whose header never shrinks.
+ * tall. Null while there is no Cricket state.
  */
 @Composable
-private fun cricketHeaderShrink(
+internal fun cricketHeaderShrink(
     state: ActiveGameState,
     showMultiplierButtons: Boolean,
 ): HeaderShrink? {
-    val cricketState = state.cricketState?.takeIf { state.isCricket } ?: return null
+    val cricketState = state.cricketState ?: return null
     val hintLine = MaterialTheme.typography.labelSmall.lineHeight
     val inputHeight = with(LocalDensity.current) {
         // The S/D/T row (MultiplierButton is 40 dp), or the swipe hint (one label line under 4 dp of padding)
