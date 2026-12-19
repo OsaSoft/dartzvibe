@@ -77,6 +77,17 @@ enum class GameMode(val displayName: String, val supportedTypes: List<GameType>)
         "Roulette",
         listOf(GameType.ROULETTE_ROUNDS, GameType.ROULETTE_SCORE),
     ),
+    ;
+
+    /** How many players a game of this mode takes at most. */
+    val maxPlayers: Int
+        get() = when (this) {
+            CLASSIC, PARCHEESI, CRICKET, ROULETTE -> 4
+            CHECKOUT_PRACTICE -> 1
+        }
+
+    /** A mode nobody can win or lose: it is always played alone, so win statistics mean nothing in it. */
+    val isSoloOnly: Boolean get() = maxPlayers == 1
 }
 
 /**
@@ -341,4 +352,11 @@ data class GameSession(
     val winnerId: Uuid? = null,
 ) {
     val currentLeg: Leg get() = legs[currentLegIndex]
+
+    /** Whether somebody else played too. The engine names a winner for solo games as well, so check this first. */
+    val hasOpponents: Boolean get() = config.playerIds.size >= 2
+
+    /** A completed game [playerId] won against at least one opponent: a solo game is never a win. */
+    fun isWonAgainstOpponents(playerId: Uuid): Boolean =
+        status == GameStatus.COMPLETED && winnerId == playerId && hasOpponents
 }

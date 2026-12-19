@@ -48,10 +48,7 @@ data class NewGameState(
         }
 
     val maxPlayers: Int
-        get() = when (gameMode) {
-            GameMode.CHECKOUT_PRACTICE -> 1
-            else -> 4
-        }
+        get() = gameMode.maxPlayers
 
     val isValid: Boolean
         get() = selectedPlayerIds.size in 1..maxPlayers

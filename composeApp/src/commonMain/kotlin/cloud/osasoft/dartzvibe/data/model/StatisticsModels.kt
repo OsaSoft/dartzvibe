@@ -68,6 +68,8 @@ sealed interface ModeStatistics {
         val bounceBackRate: FixedDecimal,
         val avgTurnsToWin: FixedDecimal,
         val winRate: FixedDecimal,
+        /** False for a player who only played alone: there is no win rate to show, so the display is a dash. */
+        val hasGamesWithOpponents: Boolean = true,
     ) : ModeStatistics {
         val knockoutRatio: FixedDecimal
             get() = when {
@@ -81,7 +83,8 @@ sealed interface ModeStatistics {
 
         override val primaryMetric: FixedDecimal get() = winRate
         override val primaryMetricLabel: String get() = "Win rate"
-        override val primaryMetricDisplay: String get() = "${winRate.format(1)}%"
+        override val primaryMetricDisplay: String
+            get() = if (hasGamesWithOpponents) "${winRate.format(1)}%" else "-"
     }
 
     /** Cricket segment-marking. */
@@ -148,16 +151,24 @@ data class CheckoutBandStat(
 data class PlayerStatistics(
     val playerId: Uuid,
     val gamesPlayed: Int,
+    /** The games among [gamesPlayed] with at least one opponent: the only ones that can be won or lost. */
+    val gamesWithOpponents: Int,
+    /** Games won against at least one opponent; finishing a solo game is not a win. */
     val gamesWon: Int,
     val gamesWonList: List<GameReference>,
+    /** Legs of the [gamesWithOpponents], so solo legs are neither played nor won here. */
     val legsPlayed: Int,
     val legsWon: Int,
     val totalTurns: Int,
     val modeStats: ModeStatistics?,
 ) {
-    /** Win rate as a percentage (0–100). */
+    /** Win rate as a percentage (0–100) of the [gamesWithOpponents]; solo games don't count either way. */
     val winRate: FixedDecimal
-        get() = FixedDecimal.percentage(gamesWon, gamesPlayed)
+        get() = FixedDecimal.percentage(gamesWon, gamesWithOpponents)
+
+    /** [winRate] for display, or a dash when the player has only played alone and has no win rate. */
+    val winRateDisplay: String
+        get() = if (gamesWithOpponents > 0) "${winRate.format(1)}%" else "-"
 
     /** Leg win rate as a percentage (0–100). */
     val legWinRate: FixedDecimal
@@ -167,6 +178,7 @@ data class PlayerStatistics(
         fun empty(playerId: Uuid): PlayerStatistics = PlayerStatistics(
             playerId = playerId,
             gamesPlayed = 0,
+            gamesWithOpponents = 0,
             gamesWon = 0,
             gamesWonList = emptyList(),
             legsPlayed = 0,
@@ -198,9 +210,19 @@ data class H2HGameSummary(
     val timestamp: Long,
     val gameType: GameType,
     val winnerId: Uuid?,
+    /** The winner's name, also when a third player won; null without a winner or when that player was deleted. */
+    val winnerName: String? = null,
     val player1LegsWon: Int,
     val player2LegsWon: Int,
-)
+) {
+    /** Who won, for the recent games list. */
+    val winnerLabel: String
+        get() = when {
+            winnerName != null -> winnerName
+            winnerId != null -> "Another player"
+            else -> "No winner"
+        }
+}
 
 /**
  * Complete head-to-head statistics between two players.
@@ -216,6 +238,16 @@ data class HeadToHeadStatistics(
     val player2Stats: PlayerStatistics,
     val recentGames: List<H2HGameSummary>,
 ) {
+    /** Games neither of the two won: a third player did (or, in old saves, nobody). */
+    val otherWins: Int get() = gamesPlayed - player1Wins - player2Wins
+
+    /** The line under the record, naming the [otherWins] so the record adds up to the games played. */
+    val gamesPlayedLabel: String
+        get() {
+            val games = if (gamesPlayed == 1) "1 game played" else "$gamesPlayed games played"
+            return if (otherWins > 0) "$games \u00b7 $otherWins won by others" else games
+        }
+
     val player1WinRate: FixedDecimal
         get() = if (gamesPlayed > 0) {
             FixedDecimal.percentage(player1Wins, gamesPlayed)

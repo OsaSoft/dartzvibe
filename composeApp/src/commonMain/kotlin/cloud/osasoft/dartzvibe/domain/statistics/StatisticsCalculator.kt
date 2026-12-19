@@ -17,6 +17,9 @@ import cloud.osasoft.dartzvibe.data.model.StatisticsFilter
 import cloud.osasoft.dartzvibe.data.model.Turn
 import cloud.osasoft.dartzvibe.domain.game.ParcheesiRules
 import cloud.osasoft.dartzvibe.domain.game.RouletteRules
+import cloud.osasoft.dartzvibe.domain.game.scoredTurns
+import cloud.osasoft.dartzvibe.domain.history.DartOutcome
+import cloud.osasoft.dartzvibe.domain.history.cricketTurnEffects
 import cloud.osasoft.dartzvibe.domain.history.parcheesiLegHistory
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -82,10 +85,11 @@ class StatisticsCalculator {
         return PlayerStatistics(
             playerId = playerId,
             gamesPlayed = relevantGames.size,
+            gamesWithOpponents = countGamesWithOpponents(relevantGames),
             gamesWon = countGamesWon(relevantGames, playerId),
             gamesWonList = buildGamesWonList(relevantGames, playerId, playerNameMap),
-            legsPlayed = countLegsPlayed(relevantGames, playerId),
-            legsWon = countLegsWon(relevantGames, playerId),
+            legsPlayed = countLegsPlayed(relevantGames.filter { it.hasOpponents }, playerId),
+            legsWon = countLegsWon(relevantGames.filter { it.hasOpponents }, playerId),
             totalTurns = countPlayerTurns(relevantGames, playerId),
             modeStats = modeStats,
         )
@@ -104,15 +108,19 @@ class StatisticsCalculator {
 
     // ---- Universal helpers (mode-agnostic) ----
 
+    /** A win needs an opponent: the engine names the only player of a solo game its winner, which beats nobody. */
     private fun countGamesWon(games: List<GameSession>, playerId: Uuid): Int =
-        games.count { it.winnerId == playerId }
+        games.count { it.isWonAgainstOpponents(playerId) }
+
+    /** The games a win rate is measured over: solo games can be neither won nor lost. */
+    private fun countGamesWithOpponents(games: List<GameSession>): Int = games.count { it.hasOpponents }
 
     private fun buildGamesWonList(
         games: List<GameSession>,
         playerId: Uuid,
         playerNameMap: Map<Uuid, Player>,
     ): List<GameReference> = games
-        .filter { it.winnerId == playerId }
+        .filter { it.isWonAgainstOpponents(playerId) }
         .map { createGameReference(it, playerId, playerNameMap) }
 
     private fun countLegsPlayed(games: List<GameSession>, playerId: Uuid): Int =
@@ -143,12 +151,13 @@ class StatisticsCalculator {
             val gameRef = createGameReference(game, playerId, playerNameMap)
             val maxCheckoutScore = maxCheckoutScore(game)
             game.legs.forEach { leg ->
-                leg.playerTurns
-                    .filter { it.playerId == playerId }
-                    .forEachIndexed { index, turn ->
+                scoredTurns(leg, game.config)
+                    .filter { it.turn.playerId == playerId }
+                    .forEachIndexed { index, scored ->
                         add(
                             TurnWithContext(
-                                turn = turn,
+                                turn = scored.turn,
+                                points = scored.points,
                                 legTurnIndex = index,
                                 gameRef = gameRef,
                                 maxCheckoutScore = maxCheckoutScore,
@@ -205,13 +214,13 @@ class StatisticsCalculator {
     private fun calculateThreeDartAverage(turns: List<TurnWithContext>): FixedDecimal {
         val valid = turns.filter { !it.turn.isBust && it.turn.throws.size == 3 }
         if (valid.isEmpty()) return FixedDecimal.ZERO
-        return FixedDecimal.divide(valid.sumOf { it.turn.totalScore }, valid.size)
+        return FixedDecimal.divide(valid.sumOf { it.points }, valid.size)
     }
 
     private fun calculateFirst9Average(turns: List<TurnWithContext>): FixedDecimal {
         val first9 = turns.filter { it.legTurnIndex < 3 && !it.turn.isBust }
         if (first9.isEmpty()) return FixedDecimal.ZERO
-        return FixedDecimal.divide(first9.sumOf { it.turn.totalScore }, first9.size)
+        return FixedDecimal.divide(first9.sumOf { it.points }, first9.size)
     }
 
     private fun calculateCheckoutStats(
@@ -268,7 +277,7 @@ class StatisticsCalculator {
 
         turns.forEach { ctx ->
             if (ctx.turn.isBust) return@forEach
-            val score = ctx.turn.totalScore
+            val score = ctx.points
             when {
                 score >= 180 -> {
                     count180s++
@@ -297,7 +306,7 @@ class StatisticsCalculator {
         var highest: StatAchievement? = null
         turns.forEach { ctx ->
             if (ctx.turn.isBust) return@forEach
-            val score = ctx.turn.totalScore
+            val score = ctx.points
             val current = highest
             if (current == null || score > current.value) {
                 highest = StatAchievement(score, ctx.gameRef)
@@ -346,7 +355,7 @@ class StatisticsCalculator {
             FixedDecimal.ZERO
         }
 
-        val gamesPlayed = games.size
+        val gamesPlayed = countGamesWithOpponents(games)
         val gamesWon = countGamesWon(games, playerId)
 
         return ModeStatistics.Parcheesi(
@@ -356,6 +365,7 @@ class StatisticsCalculator {
             bounceBackRate = bounceBackRate,
             avgTurnsToWin = avgTurnsToWin,
             winRate = FixedDecimal.percentage(gamesWon, gamesPlayed),
+            hasGamesWithOpponents = gamesPlayed > 0,
         )
     }
 
@@ -380,16 +390,16 @@ class StatisticsCalculator {
                     ?: return@forEach
                 val playerState = leg.cricketState?.getPlayerState(playerId)
 
-                leg.playerTurns
-                    .filter { it.playerId == playerId }
-                    .forEach { turn ->
+                // Replayed through CricketRules, as the game scored them: marks are capped at three per number, the
+                // marks beyond that count only while they score, and a number closed by everyone gives nothing
+                cricketTurnEffects(leg, game.config)
+                    .filter { it.turn.playerId == playerId }
+                    .forEach { effect ->
                         totalRounds++
-                        turn.throws.forEach { t ->
+                        effect.darts.forEach { dart ->
                             totalDarts++
-                            if (t.segment in segments) {
-                                dartsOnTarget++
-                                totalMarks += t.multiplier.value
-                            }
+                            if (dart.outcome == DartOutcome.HIT) dartsOnTarget++
+                            totalMarks += dart.marks
                         }
                     }
 
@@ -490,7 +500,7 @@ class StatisticsCalculator {
             pointsPerRound = FixedDecimal.divide(totalPoints, turnCount),
             bestRoundScore = bestRoundScore,
             hitRate = FixedDecimal.percentage(hits, totalDarts),
-            winRate = FixedDecimal.percentage(gamesWon, games.size),
+            winRate = FixedDecimal.percentage(gamesWon, countGamesWithOpponents(games)),
         )
     }
 
@@ -543,6 +553,7 @@ class StatisticsCalculator {
                 timestamp = game.startedAt,
                 gameType = game.config.gameType,
                 winnerId = game.winnerId,
+                winnerName = game.winnerId?.let { winnerId -> players.firstOrNull { it.id == winnerId }?.name },
                 player1LegsWon = game.legs.count { it.winnerId == player1Id },
                 player2LegsWon = game.legs.count { it.winnerId == player2Id },
             )
@@ -593,6 +604,8 @@ class StatisticsCalculator {
     /** Internal class to track turn context. */
     private data class TurnWithContext(
         val turn: Turn,
+        /** The points the turn scored ([scoredTurns]), not the sum of its darts. */
+        val points: Int,
         val legTurnIndex: Int,
         val gameRef: GameReference,
         /** Highest `scoreBeforeTurn` that counts as a checkout attempt in this turn's game. */

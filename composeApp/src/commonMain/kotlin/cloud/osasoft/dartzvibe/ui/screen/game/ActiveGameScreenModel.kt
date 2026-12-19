@@ -249,6 +249,17 @@ data class ActiveGameState(
         }
 
     /**
+     * Points the current Classic turn has scored so far, or null outside Classic: what it took off the committed
+     * score, so darts thrown before doubling in under double-in add nothing.
+     */
+    val classicTurnPoints: Int?
+        get() {
+            if (session?.config?.gameMode != GameMode.CLASSIC) return null
+            val playerId = currentPlayerId ?: return 0
+            return getPlayerScore(playerId) - currentPlayerScore
+        }
+
+    /**
      * Parcheesi only: for each dart of the current turn, whether it didn't count (it hit the target exactly without
      * the double that double-out needs), so the turn row can mark it. Empty in other modes and between turns.
      */
@@ -356,12 +367,7 @@ data class ActiveGameState(
      */
     fun getLastTurn(playerId: Uuid): LastTurn = LastTurn.Bounce.takeIf { isBounced && playerId == currentPlayerId }
         ?: session?.currentLeg?.let { leg ->
-            LastTurn.of(
-                leg = leg,
-                playerId = playerId,
-                isRoulette = isRoulette,
-                parcheesiConfig = session.config.takeIf { it.gameMode == GameMode.PARCHEESI },
-            )
+            LastTurn.of(leg = leg, playerId = playerId, config = session.config)
         }
         ?: LastTurn.None
 }

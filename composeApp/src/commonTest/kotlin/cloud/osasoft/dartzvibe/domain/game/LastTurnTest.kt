@@ -45,8 +45,7 @@ class LastTurnTest : FreeSpec({
     fun GameEngine.lastTurn(playerId: Uuid): LastTurn = LastTurn.of(
         leg = toGameSession().currentLeg,
         playerId = playerId,
-        isRoulette = toGameSession().config.isRoulette,
-        parcheesiConfig = config.takeIf { it.gameMode == GameMode.PARCHEESI },
+        config = config,
     )
 
     val classic = GameConfig(
@@ -88,7 +87,7 @@ class LastTurnTest : FreeSpec({
             val leg = Leg(turns = listOf(Turn(p2, listOf(t(20)), 301, 281)))
 
             // WHEN / THEN
-            LastTurn.of(leg, p1, isRoulette = false) shouldBe LastTurn.None
+            LastTurn.of(leg, p1, classic) shouldBe LastTurn.None
         }
 
         "Should give Bust for a busted turn, not None" {
@@ -101,7 +100,7 @@ class LastTurnTest : FreeSpec({
             )
 
             // WHEN / THEN
-            LastTurn.of(leg, p1, isRoulette = false) shouldBe LastTurn.Bust
+            LastTurn.of(leg, p1, classic) shouldBe LastTurn.Bust
         }
 
         "Should skip phantom turns and keep the player's own last real turn" {
@@ -115,7 +114,7 @@ class LastTurnTest : FreeSpec({
             )
 
             // WHEN / THEN
-            LastTurn.of(leg, p1, isRoulette = false) shouldBe LastTurn.Score(20)
+            LastTurn.of(leg, p1, parcheesi) shouldBe LastTurn.Score(20)
         }
 
         "Should give None when the player's only turn is a phantom" {
@@ -123,7 +122,7 @@ class LastTurnTest : FreeSpec({
             val leg = Leg(turns = listOf(Turn(p1, emptyList(), 20, 0, isPhantom = true)))
 
             // WHEN / THEN
-            LastTurn.of(leg, p1, isRoulette = false) shouldBe LastTurn.None
+            LastTurn.of(leg, p1, parcheesi) shouldBe LastTurn.None
         }
 
         "Should count Roulette points as the score gained, not the darts' total" {
@@ -131,7 +130,12 @@ class LastTurnTest : FreeSpec({
             val leg = Leg(turns = listOf(Turn(p1, listOf(t(7, TRIPLE)), 4, 7)))
 
             // WHEN / THEN
-            LastTurn.of(leg, p1, isRoulette = true) shouldBe LastTurn.Score(3)
+            LastTurn.of(
+                leg,
+                p1,
+                classic.copy(gameMode = GameMode.ROULETTE, gameType = GameType.ROULETTE_ROUNDS),
+            ) shouldBe
+                LastTurn.Score(3)
         }
     }
 
@@ -180,6 +184,45 @@ class LastTurnTest : FreeSpec({
             engine.lastTurn(p1) shouldBe LastTurn.None
             engine.lastTurn(p2) shouldBe LastTurn.None
         }
+    }
+
+    "Should follow a Classic double-in game" - {
+        val doubleIn = classic.copy(doubleIn = true)
+
+        "Should show 0 for darts thrown before doubling in" {
+            // GIVEN / WHEN P1 throws three treble 20s without having doubled in: the score stays 301
+            val engine = engine(doubleIn).turn(t(20, TRIPLE), t(20, TRIPLE), t(20, TRIPLE))
+
+            // THEN
+            engine.getPlayerScore(p1) shouldBe 301
+            engine.lastTurn(p1).label(isCountUp = false) shouldBe "Last: 0"
+        }
+
+        "Should count only the darts from the double onwards when doubling in mid-turn" {
+            // GIVEN / WHEN P1 throws T20 (scores nothing), D20 (doubles in, 40) and T20 (60)
+            val engine = engine(doubleIn).turn(t(20, TRIPLE), t(20, DOUBLE), t(20, TRIPLE))
+
+            // THEN
+            engine.getPlayerScore(p1) shouldBe 201
+            engine.lastTurn(p1).label(isCountUp = false) shouldBe "Last: 100"
+        }
+    }
+
+    "Should count the points a Cricket turn scored, not the darts' total" {
+        // GIVEN a Cricket game (the score cards don't show the line in Cricket; this pins the value for any caller)
+        val cricket = GameConfig(
+            gameType = GameType.CRICKET_REGULAR,
+            gameMode = GameMode.CRICKET,
+            playerIds = listOf(p1, p2),
+        )
+
+        // WHEN P1 throws T20 (closes 20, no points), P2 misses, P1 throws T20 again (60 points)
+        val marksOnly = engine(cricket).turn(t(20, TRIPLE))
+        val scored = marksOnly.turn(t(0)).turn(t(20, TRIPLE))
+
+        // THEN
+        marksOnly.lastTurn(p1) shouldBe LastTurn.Score(0)
+        scored.lastTurn(p1) shouldBe LastTurn.Score(60)
     }
 
     "Should follow a Parcheesi knockout" - {

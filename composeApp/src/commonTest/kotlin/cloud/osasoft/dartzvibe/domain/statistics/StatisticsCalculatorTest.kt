@@ -22,6 +22,7 @@ import cloud.osasoft.dartzvibe.data.model.Turn
 import cloud.osasoft.dartzvibe.domain.game.GameEngine
 import cloud.osasoft.dartzvibe.util.currentTimeMillis
 import io.kotest.core.spec.style.FreeSpec
+import io.kotest.datatest.withData
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -839,6 +840,264 @@ class StatisticsCalculatorTest : FreeSpec({
         }
     }
 
+    "Classic double-in statistics" - {
+        val doubleIn = GameConfig(
+            gameType = GameType.CLASSIC_501,
+            gameMode = GameMode.CLASSIC,
+            doubleIn = true,
+            playerIds = listOf(playerId1, playerId2),
+        )
+
+        // Plays the turns through the engine, so the stored turns are the ones a real game saves
+        fun playedGame(config: GameConfig, vararg turns: List<Throw>): GameSession {
+            val start = GameEngine.fromSession(
+                GameSession(
+                    id = sessionId,
+                    config = config,
+                    legs = listOf(Leg()),
+                    status = GameStatus.IN_PROGRESS,
+                    startedAt = 0L,
+                ),
+            )
+            val played = turns.fold(start) { engine, darts ->
+                darts
+                    .fold(engine) { e, dart -> e.addThrow(dart.segment, dart.multiplier).first }
+                    .endTurn()
+                    .first
+            }
+            return played.toGameSession().copy(status = GameStatus.COMPLETED, winnerId = playerId2)
+        }
+
+        val t20 = t(20, Multiplier.TRIPLE)
+        val d20 = t(20, Multiplier.DOUBLE)
+
+        "Should count nothing for darts thrown before doubling in" {
+            // GIVEN a double-in game where P1 throws three treble 20s without having doubled in (the score stays 501)
+            val game = playedGame(doubleIn, listOf(t20, t20, t20), listOf(d20, t(20), t(20)))
+            game.legs[0].turns[0].scoreAfterTurn shouldBe 501
+
+            // WHEN
+            val stats = classicStats(playerId1, listOf(game)).classic
+
+            // THEN the turn scored 0: no 180, no high score, and it pulls the averages down
+            stats.count180s shouldBe 0
+            stats.games180s shouldBe emptyList()
+            stats.count140Plus shouldBe 0
+            stats.count100Plus shouldBe 0
+            stats.highestTurnScore?.value shouldBe 0
+            stats.threeDartAverage shouldBe FixedDecimal.ZERO
+            stats.first9Average shouldBe FixedDecimal.ZERO
+        }
+
+        "Should count only the darts from the double onwards when doubling in mid-turn" {
+            // GIVEN P1 throws T20 (before doubling in, scores 0), D20 (doubles in, 40), T20 (60): 100 points
+            val game = playedGame(doubleIn, listOf(t20, d20, t20), listOf(t(1), t(1), t(1)))
+            game.legs[0].turns[0].scoreAfterTurn shouldBe 401
+
+            // WHEN
+            val stats = classicStats(playerId1, listOf(game)).classic
+
+            // THEN the turn counts as 100, not as the 160 on the darts
+            stats.count140Plus shouldBe 0
+            stats.count100Plus shouldBe 1
+            stats.highestTurnScore?.value shouldBe 100
+            stats.threeDartAverage shouldBe FixedDecimal.fromInt(100)
+            stats.first9Average shouldBe FixedDecimal.fromInt(100)
+        }
+
+        "Should still count a 180 thrown after doubling in" {
+            // GIVEN P1 doubles in with the first turn and throws three treble 20s in the second
+            val game = playedGame(
+                doubleIn,
+                listOf(d20, t(1), t(1)),
+                listOf(t(1), t(1), t(1)),
+                listOf(t20, t20, t20),
+            )
+
+            // WHEN
+            val stats = classicStats(playerId1, listOf(game)).classic
+
+            // THEN
+            stats.count180s shouldBe 1
+            stats.highestTurnScore?.value shouldBe 180
+        }
+    }
+
+    "Solo games" - {
+        val soloId = Uuid.parse("00000000-0000-0000-0000-000000000201")
+
+        fun soloGame(
+            gameMode: GameMode,
+            gameType: GameType,
+            id: Uuid = soloId,
+        ): GameSession = GameSession(
+            id = id,
+            config = GameConfig(gameType = gameType, gameMode = gameMode, playerIds = listOf(playerId1)),
+            legs = listOf(Leg(turns = listOf(createTurn(playerId1, listOf(t(20)), 0)), winnerId = playerId1)),
+            status = GameStatus.COMPLETED,
+            startedAt = currentTimeMillis(),
+            finishedAt = currentTimeMillis(),
+            winnerId = playerId1,
+        )
+
+        fun versusGame(
+            gameMode: GameMode,
+            gameType: GameType,
+            id: Uuid,
+            winnerId: Uuid,
+        ): GameSession = soloGame(gameMode, gameType, id).let { game ->
+            game.copy(
+                config = game.config.copy(playerIds = listOf(playerId1, playerId2)),
+                legs = listOf(game.legs[0].copy(winnerId = winnerId)),
+                winnerId = winnerId,
+            )
+        }
+
+        data class ModeCase(val gameMode: GameMode, val gameType: GameType)
+
+        val modes = listOf(
+            ModeCase(GameMode.CLASSIC, GameType.CLASSIC_501),
+            ModeCase(GameMode.PARCHEESI, GameType.CLASSIC_501),
+            ModeCase(GameMode.CRICKET, GameType.CRICKET_REGULAR),
+            ModeCase(GameMode.CHECKOUT_PRACTICE, GameType.CHECKOUT_EASY),
+            ModeCase(GameMode.ROULETTE, GameType.ROULETTE_ROUNDS),
+        )
+
+        "Should not count a solo game as a win" - {
+            withData(nameFn = { it.gameMode.name }, modes) { (gameMode, gameType) ->
+                // GIVEN a finished solo game, which the engine stores with the only player as winner
+                val game = soloGame(gameMode, gameType)
+
+                // WHEN
+                val stats = calculator.calculatePlayerStatistics(
+                    playerId1,
+                    listOf(game),
+                    players,
+                    StatisticsFilter(gameMode = gameMode),
+                )
+
+                // THEN the game was played, but nobody was beaten
+                stats.gamesPlayed shouldBe 1
+                stats.gamesWon shouldBe 0
+                stats.gamesWonList shouldBe emptyList()
+                stats.winRate shouldBe FixedDecimal.ZERO
+            }
+        }
+
+        "Should leave solo games out of the win rate, numerator and denominator" - {
+            withData(nameFn = {
+                it.gameMode.name
+            }, modes.filter { it.gameMode != GameMode.CHECKOUT_PRACTICE }) { (gameMode, gameType) ->
+                // GIVEN one solo game, one game won against P2 and one lost to P2
+                val games = listOf(
+                    soloGame(gameMode, gameType),
+                    versusGame(gameMode, gameType, Uuid.parse("00000000-0000-0000-0000-000000000202"), playerId1),
+                    versusGame(gameMode, gameType, Uuid.parse("00000000-0000-0000-0000-000000000203"), playerId2),
+                )
+
+                // WHEN
+                val stats = calculator.calculatePlayerStatistics(
+                    playerId1,
+                    games,
+                    players,
+                    StatisticsFilter(gameMode = gameMode),
+                )
+
+                // THEN 1 win out of the 2 games with an opponent
+                stats.gamesPlayed shouldBe 3
+                stats.gamesWon shouldBe 1
+                stats.gamesWonList.map { it.opponentNames } shouldBe listOf("Bob")
+                stats.winRate shouldBe FixedDecimal.fromInt(50)
+                when (val modeStats = stats.modeStats) {
+                    is ModeStatistics.Parcheesi -> modeStats.winRate shouldBe FixedDecimal.fromInt(50)
+                    is ModeStatistics.Roulette -> modeStats.winRate shouldBe FixedDecimal.fromInt(50)
+                    is ModeStatistics.Classic, is ModeStatistics.Cricket, is ModeStatistics.CheckoutPractice, null -> {}
+                }
+            }
+        }
+    }
+
+    "Cricket rules in statistics" - {
+        fun cricketGame(playerIds: List<Uuid>, turns: List<Turn>): GameSession = GameSession(
+            id = sessionId,
+            config = GameConfig(
+                gameType = GameType.CRICKET_REGULAR,
+                gameMode = GameMode.CRICKET,
+                playerIds = playerIds,
+                cricketSegments = CricketSegments.standard(),
+            ),
+            legs = listOf(Leg(turns = turns)),
+            status = GameStatus.COMPLETED,
+            startedAt = currentTimeMillis(),
+            finishedAt = currentTimeMillis(),
+            winnerId = null,
+        )
+
+        fun cricketTurn(playerId: Uuid, vararg darts: Throw) = Turn(playerId, darts.toList(), 0, 0)
+
+        fun cricketStats(game: GameSession) = calculator.calculatePlayerStatistics(
+            playerId1,
+            listOf(game),
+            players,
+            StatisticsFilter(gameMode = GameMode.CRICKET),
+        ).modeStats as ModeStatistics.Cricket
+
+        val t20 = t(20, Multiplier.TRIPLE)
+
+        "Should give no marks and no hit for a number closed by everyone" {
+            // GIVEN both players close 20, then P1 throws T20, 20 and a 5 at the dead number
+            val game = cricketGame(
+                playerIds = listOf(playerId1, playerId2),
+                turns = listOf(
+                    cricketTurn(playerId1, t20),
+                    cricketTurn(playerId2, t20),
+                    cricketTurn(playerId1, t20, t(20), t(5)),
+                ),
+            )
+
+            // WHEN
+            val cricket = cricketStats(game)
+
+            // THEN only the closing treble counts: 3 marks over 2 rounds, 1 hit of 4 darts
+            cricket.marksPerRound.format(1) shouldBe "1.5"
+            cricket.hitRate shouldBe FixedDecimal.fromInt(25)
+        }
+
+        "Should cap marks at three when nobody can be scored on" {
+            // GIVEN a solo game: three treble 20s close 20 with the first dart, the other two do nothing
+            val game = cricketGame(
+                playerIds = listOf(playerId1),
+                turns = listOf(cricketTurn(playerId1, t20, t20, t20)),
+            )
+
+            // WHEN
+            val cricket = cricketStats(game)
+
+            // THEN 3 marks, not 9, and 1 hit of 3 darts
+            cricket.marksPerRound shouldBe FixedDecimal.fromInt(3)
+            cricket.hitRate.format(1) shouldBe "33.3"
+        }
+
+        "Should count the marks that score while an opponent has the number open" {
+            // GIVEN P1 has 2 marks on 20 and P2 has it open; a T20 then adds 1 mark and scores 2 more
+            val game = cricketGame(
+                playerIds = listOf(playerId1, playerId2),
+                turns = listOf(
+                    cricketTurn(playerId1, t(20, Multiplier.DOUBLE)),
+                    cricketTurn(playerId2, t(1)),
+                    cricketTurn(playerId1, t20),
+                ),
+            )
+
+            // WHEN
+            val cricket = cricketStats(game)
+
+            // THEN 2 + 3 marks over 2 rounds
+            cricket.marksPerRound.format(1) shouldBe "2.5"
+            cricket.hitRate shouldBe FixedDecimal.fromInt(100)
+        }
+    }
+
     "Head-to-Head Statistics" - {
         "Should return empty stats when no H2H games" {
             val stats = calculator.calculateHeadToHeadStatistics(playerId1, playerId2, emptyList())
@@ -890,6 +1149,38 @@ class StatisticsCalculatorTest : FreeSpec({
             stats.gamesPlayed shouldBe 3
             stats.player1Wins shouldBe 2
             stats.player2Wins shouldBe 1
+        }
+
+        "Should name a third player who won and count the game for neither of the two" {
+            // GIVEN Alice, Bob and Carol played twice: Carol won one, Alice the other
+            val carol = Player(id = playerId3, name = "Carol", createdAt = currentTimeMillis())
+
+            fun threePlayerGame(id: String, winnerId: Uuid, startedAt: Long) = createClassicGame(
+                id = Uuid.parse(id),
+                legs = listOf(Leg(winnerId = winnerId)),
+                winnerId = winnerId,
+            ).let { game ->
+                game.copy(
+                    config = game.config.copy(playerIds = listOf(playerId1, playerId2, playerId3)),
+                    startedAt = startedAt,
+                )
+            }
+            val games = listOf(
+                threePlayerGame("00000000-0000-0000-0000-000000000101", winnerId = playerId3, startedAt = 2L),
+                threePlayerGame("00000000-0000-0000-0000-000000000102", winnerId = playerId1, startedAt = 1L),
+            )
+
+            // WHEN comparing Alice and Bob
+            val stats = calculator.calculateHeadToHeadStatistics(playerId1, playerId2, games, players + carol)
+
+            // THEN the record adds up to the games played, with Carol's win among the others'
+            stats.gamesPlayed shouldBe 2
+            stats.player1Wins shouldBe 1
+            stats.player2Wins shouldBe 0
+            stats.otherWins shouldBe 1
+            stats.gamesPlayedLabel shouldBe "2 games played \u00b7 1 won by others"
+            // AND the recent games name the real winner instead of calling it a draw
+            stats.recentGames.map { it.winnerLabel } shouldBe listOf("Carol", "Alice")
         }
 
         "Should calculate 3-dart average for each player" {
