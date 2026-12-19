@@ -23,7 +23,7 @@ Open a [GitHub Issue](https://github.com/OsaSoft/dartzvibe/issues) and describe 
 5. Run tests: `./gradlew :composeApp:testDebugUnitTest`
 6. Open a Pull Request against `main`
 
-Every pull request and every push to `main` runs the [CI workflow](.github/workflows/ci.yml): `spotlessCheck`, `:composeApp:testDebugUnitTest` and `:composeApp:assembleDebug`. All three must pass. If tests fail, the run uploads the test reports as an artifact. CI doesn't build the iOS framework, so check iOS changes on a Mac yourself.
+Every pull request and every push to `main` runs the [CI workflow](.github/workflows/ci.yml): `spotlessCheck`, `:composeApp:testDebugUnitTest`, `:composeApp:assembleDebug` and `:composeApp:assembleRelease` (the minified build, unsigned). All four must pass. If tests fail, the run uploads the test reports as an artifact. CI doesn't build the iOS framework, so check iOS changes on a Mac yourself.
 
 ### Code Style
 

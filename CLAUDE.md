@@ -15,7 +15,7 @@ The same goes for the path-scoped rules in `.claude/rules/` (they load automatic
 ./gradlew :composeApp:linkDebugFrameworkIosSimulatorArm64   # iOS framework (macOS only)
 ```
 
-- CI (`.github/workflows/ci.yml`) runs `spotlessCheck`, `testDebugUnitTest` and `assembleDebug` on every PR and push to `main`, on JDK 17. No iOS build.
+- CI (`.github/workflows/ci.yml`) runs `spotlessCheck`, `testDebugUnitTest`, `assembleDebug` and `assembleRelease` (R8-minified, unsigned without `keystore.properties`) on every PR and push to `main`, on JDK 17. No iOS build.
 - Running one spec and counting the tests that ran: see `.claude/rules/testing.md`.
 - There is no JVM/desktop target. iOS test execution hasn't been verified: the Kotest Gradle plugin isn't applied, so on Native it may find 0 specs.
 

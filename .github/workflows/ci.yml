@@ -40,6 +40,10 @@ jobs:
       - name: Build debug APK
         run: ./gradlew :composeApp:assembleDebug
 
+      # The only check of the R8-minified variant. Unsigned here: CI has no keystore.properties.
+      - name: Build release APK (minified)
+        run: ./gradlew :composeApp:assembleRelease
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
