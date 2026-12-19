@@ -21,7 +21,7 @@ paths:
   - `GameEngineHelper.getPlayerScore` (Checkout Practice reads its state, every other mode the last turn's `scoreAfterTurn`), and whether the engine can use `handleLegWon` (see `.claude/rules/game-engine.md`);
   - `TurnRewind.reopenedDarts` (what a reopened winning turn is replayed with) and `LastTurn.of` (what the "Last:" line counts);
   - `NewGameScreen`/`NewGameScreenModel`: the config options (`showDoubleOptions`, `showLegsOption`, the `isX` sections), `maxPlayers` (`else -> 4`) and `setGameMode`;
-  - `ActiveGameScreen`: the `if (state.isX)` chains for the header, the input pad, the top bar title, the round number and the End Turn label, plus the `ActiveGameState` getters behind them;
+  - the game screen: the `if (state.isX)` chains for the header, the input pad, the round number and the End Turn label (`GameModeContent.kt`), the top bar title and the win dialog (`GameScaffold.kt`), plus the `ActiveGameState` getters behind them;
   - `ScoreboardView`: the `mode == GameMode.X` checks outside its `when`s;
   - head-to-head: `comparisonRows` in `HeadToHeadScreen` (an `if (m1 is … && m2 is …)` chain), and for a solo mode `H2H_MODES` and `StatisticsCalculator.calculateHeadToHeadStatistics`, which name `CHECKOUT_PRACTICE`;
   - the mode's achievements: an `AchievementCategory` and its rules in `AchievementEvaluator` (see `.claude/rules/achievements.md`). Explorer's goal is `GameMode.entries.size`, so a new mode locks it again for everyone until they finish a game in it; `canStillBust` covers Classic only;

@@ -5,6 +5,7 @@ paths:
   - "**/androidMain/AndroidManifest.xml"
   - "**/data/model/GameModels.kt"
   - "**/ui/screen/game/ActiveGameScreenModel.kt"
+  - "**/ui/screen/game/ActiveGameState.kt"
   - "**/ui/screen/gamedetail/**"
 ---
 
