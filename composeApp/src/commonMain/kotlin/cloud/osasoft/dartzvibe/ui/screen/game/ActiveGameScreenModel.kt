@@ -68,6 +68,15 @@ sealed interface CheckoutSlotHint {
     ) : CheckoutSlotHint
 }
 
+/**
+ * A save that failed while the game stays on screen. [id] tells two failures with the same [message] apart, so the
+ * UI shows the second one too (a Retry that fails the same way).
+ */
+data class SaveFailure(
+    val id: Int,
+    val message: String,
+)
+
 @OptIn(ExperimentalUuidApi::class)
 data class ActiveGameState(
     val session: GameSession? = null,
@@ -77,8 +86,10 @@ data class ActiveGameState(
     val lastThrowResult: ThrowResult? = null,
     val lastTurnResult: TurnResult? = null,
     val isLoading: Boolean = true,
-    val isSaving: Boolean = false,
+    /** A load failure: the screen shows only this. A failed save is [saveFailure], and the game stays up. */
     val error: String? = null,
+    /** The latest save failed and nothing has been saved since; null again once a save succeeds or it's dismissed. */
+    val saveFailure: SaveFailure? = null,
     val showGameCompleteDialog: Boolean = false,
     val showLegWonDialog: Boolean = false,
     val showKnockoutDialog: Boolean = false,
@@ -391,6 +402,7 @@ class ActiveGameScreenModel(
     private val saveMutex = Mutex()
     private var pendingSave: GameSession? = null
     private var lastSaveRequested: GameSession? = null
+    private var saveFailureCount = 0
 
     // Achievements: the players' other games and what each had unlocked before this game (null until loaded; nothing
     // celebrates before that), and what this game has already celebrated (kept after an undo, so a re-earned
@@ -482,7 +494,7 @@ class ActiveGameScreenModel(
                 loadAchievementBaseline(session)
             } catch (e: Exception) {
                 log.e(e) { "Error loading game" }
-                _state.update { it.copy(isLoading = false, error = e.message) }
+                _state.update { it.copy(isLoading = false, error = e.message ?: "Couldn't load the game") }
             }
         }
     }
@@ -786,16 +798,30 @@ class ActiveGameScreenModel(
                 val toSave = pendingSave ?: return@withLock
                 pendingSave = null
                 try {
-                    _state.update { it.copy(isSaving = true) }
                     gameRepository.updateGameSession(toSave)
-                    _state.update { it.copy(isSaving = false) }
+                    // Each save holds the whole game, so this one also stored what a failed one before it didn't
+                    _state.update { if (it.saveFailure == null) it else it.copy(saveFailure = null) }
                     log.d { "Saved game session: ${toSave.id}" }
                 } catch (e: Exception) {
+                    // Not the full-screen error: the game is only in the engine now, so it has to stay playable
                     log.e(e) { "Error saving game" }
-                    _state.update { it.copy(isSaving = false, error = e.message) }
+                    // A fixed text: the exception's own message (SQLite's, or none at all) is no use to a player
+                    val failure = SaveFailure(++saveFailureCount, "Couldn't save the game")
+                    _state.update { it.copy(saveFailure = failure) }
                 }
             }
         }
+    }
+
+    /** Retry on the failed-save message: saves the latest session again. */
+    fun retrySave() {
+        if (_state.value.saveFailure == null) return
+        lastSaveRequested?.let(::saveGame)
+    }
+
+    /** The failed-save message was closed without Retry; the next turn's save stores everything anyway. */
+    fun dismissSaveFailure() {
+        _state.update { it.copy(saveFailure = null) }
     }
 
     /**

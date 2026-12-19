@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
@@ -184,6 +185,19 @@ fun HomeScreenContent(
             )
 
             Spacer(modifier = Modifier.height(48.dp))
+
+            // A failed load: without this the greyed-out buttons below have no explanation. The exception's own text
+            // (state.error) is in the log; it says nothing to a player
+            if (state.error != null) {
+                Text(
+                    text = "Couldn't load your players and games",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+            }
 
             // Resume game button (if there's an in-progress game)
             state.inProgressGame?.let { session ->

@@ -5,17 +5,23 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +43,10 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -130,6 +140,7 @@ import cloud.osasoft.dartzvibe.ui.theme.dialogTextButtonColors
 import cloud.osasoft.dartzvibe.ui.theme.multiplierColors
 import dartzvibe.composeapp.generated.resources.Res
 import dartzvibe.composeapp.generated.resources.forever_alone_bw
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -183,6 +194,8 @@ class ActiveGameScreen(
             onScoreboardModeChange = screenModel::setScoreboardMode,
             onOpenScoring = screenModel::openScoring,
             onDismissCelebration = screenModel::dismissCelebration,
+            onRetrySave = screenModel::retrySave,
+            onDismissSaveFailure = screenModel::dismissSaveFailure,
             onBack = { navigator.popFrom(this@ActiveGameScreen) },
         )
     }
@@ -220,6 +233,8 @@ fun ActiveGameContent(
     onScoreboardModeChange: (Boolean) -> Unit,
     onOpenScoring: () -> Unit,
     onDismissCelebration: () -> Unit = {},
+    onRetrySave: () -> Unit = {},
+    onDismissSaveFailure: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     var showAbandonConfirmDialog by remember { mutableStateOf(false) }
@@ -227,6 +242,9 @@ fun ActiveGameContent(
     // The header's height, set while the screen lays out, and the screen's scroll: the win dialog sits below the
     // header, so it never covers the darts row
     val headerHeightPx = remember { mutableIntStateOf(0) }
+    // The least room seen below the input (it is tallest as a keypad, shorter as End Turn): decides whether the failed
+    // save message fits under it
+    val freeBelowInputPx = remember { mutableIntStateOf(Int.MAX_VALUE) }
     val scrollState = rememberScrollState()
 
     // Like the dialog window's ignored dismiss request: only the dialog's buttons close it
@@ -251,6 +269,7 @@ fun ActiveGameContent(
                 settings = settings,
                 showWinDialog = showWinDialog,
                 headerHeightPx = headerHeightPx,
+                freeBelowInputPx = freeBelowInputPx,
                 scrollState = scrollState,
                 onMultiplierChange = onMultiplierChange,
                 onScoreSelect = onScoreSelect,
@@ -273,6 +292,14 @@ fun ActiveGameContent(
             moreQueued = state.celebrations.size > 1,
             atBottom = showsScoreboard,
             modifier = Modifier.align(if (showsScoreboard) Alignment.BottomCenter else Alignment.TopCenter),
+        )
+        SaveFailureSnackbar(
+            failure = state.saveFailure,
+            onRetry = onRetrySave,
+            onDismiss = onDismissSaveFailure,
+            fitsBelowInput = with(LocalDensity.current) {
+                freeBelowInputPx.intValue >= SaveFailureSnackbarHeight.toPx()
+            },
         )
     }
 
@@ -332,6 +359,59 @@ fun ActiveGameContent(
     }
 }
 
+/** Room a one-line snackbar takes in its host: its 48 dp plus the host's 12 dp above and below. */
+private val SaveFailureSnackbarHeight = 72.dp
+
+/** How long the failed save message stays away before it shows again, so a Retry that failed is seen to have run. */
+private const val SAVE_FAILURE_REAPPEAR_MS = 600L
+
+/**
+ * A failed save: a message with Retry that stays until it's retried, closed, or a later save succeeds. It is drawn
+ * above every view of the game (scoreboard, win dialog and its scrim), so it never moves the input and Retry is always
+ * reachable.
+ *
+ * It sits in the empty space below the input when there is enough ([fitsBelowInput]: tall phones), where it covers
+ * nothing. A short phone has no such space, and there it goes over the top bar rather than over keypad keys: the game
+ * has to stay playable, and the bar's buttons are back as soon as the message is closed.
+ */
+@Suppress("ktlint:standard:function-naming")
+@Composable
+private fun BoxScope.SaveFailureSnackbar(
+    failure: SaveFailure?,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    fitsBelowInput: Boolean,
+) {
+    val hostState = remember { SnackbarHostState() }
+    var shownBefore by remember { mutableStateOf(false) }
+    if (failure != null) {
+        // Keyed on the failure, not its text: a Retry that fails the same way shows again. Leaving the composition
+        // (a later save went through) cancels showSnackbar, which takes the message down
+        LaunchedEffect(failure.id) {
+            if (shownBefore) delay(SAVE_FAILURE_REAPPEAR_MS)
+            shownBefore = true
+            val result = hostState.showSnackbar(
+                message = failure.message,
+                actionLabel = "Retry",
+                withDismissAction = true,
+                duration = SnackbarDuration.Indefinite,
+            )
+            when (result) {
+                SnackbarResult.ActionPerformed -> onRetry()
+                SnackbarResult.Dismissed -> onDismiss()
+            }
+        }
+    }
+    SnackbarHost(
+        hostState = hostState,
+        modifier = Modifier
+            .align(if (fitsBelowInput) Alignment.BottomCenter else Alignment.TopCenter)
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(if (fitsBelowInput) WindowInsetsSides.Bottom else WindowInsetsSides.Top),
+            ),
+    )
+}
+
 /** The normal game screen: top bar, header and input, with the win dialog drawn over it. */
 @Suppress("ktlint:standard:function-naming")
 @OptIn(ExperimentalUuidApi::class)
@@ -341,6 +421,7 @@ private fun GameScaffold(
     settings: AppSettingsData,
     showWinDialog: Boolean,
     headerHeightPx: MutableIntState,
+    freeBelowInputPx: MutableIntState,
     scrollState: ScrollState,
     onMultiplierChange: (Multiplier) -> Unit,
     onScoreSelect: (segment: Int, multiplier: Multiplier) -> Unit,
@@ -375,6 +456,7 @@ private fun GameScaffold(
                 settings = settings,
                 scrollState = scrollState,
                 onHeaderHeight = { headerHeightPx.intValue = it },
+                onFreeBelowInput = { freeBelowInputPx.intValue = minOf(freeBelowInputPx.intValue, it) },
                 onMultiplierChange = onMultiplierChange,
                 onScoreSelect = onScoreSelect,
                 onMiss = onMiss,
@@ -593,6 +675,7 @@ private fun GameBody(
     settings: AppSettingsData,
     scrollState: ScrollState,
     onHeaderHeight: (Int) -> Unit,
+    onFreeBelowInput: (Int) -> Unit,
     onMultiplierChange: (Multiplier) -> Unit,
     onScoreSelect: (segment: Int, multiplier: Multiplier) -> Unit,
     onMiss: () -> Unit,
@@ -629,6 +712,7 @@ private fun GameBody(
                 // Cricket: on short phones the scoreboard rows shrink so the pad fits below them
                 shrink = cricketHeaderShrink(state = state, showMultiplierButtons = settings.showMultiplierButtons),
                 onHeaderHeight = onHeaderHeight,
+                onFreeBelowInput = onFreeBelowInput,
                 header = { cricketRowHeight ->
                     GameHeader(
                         state = state,
@@ -912,6 +996,7 @@ private fun HeaderThenInput(
     modifier: Modifier = Modifier,
     shrink: HeaderShrink? = null,
     onHeaderHeight: (Int) -> Unit = {},
+    onFreeBelowInput: (Int) -> Unit = {},
 ) {
     SubcomposeLayout(modifier = modifier) { constraints ->
         val childConstraints = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
@@ -942,6 +1027,7 @@ private fun HeaderThenInput(
         val heightLeft = (viewportPx - headerHeight).coerceAtLeast(0).toDp()
         val inputPlaceables = subcompose(HeaderSlot.INPUT) { input(heightLeft) }.map { it.measure(childConstraints) }
         val placeables = headerPlaceables + inputPlaceables
+        onFreeBelowInput((viewportPx - placeables.sumOf { it.height }).coerceAtLeast(0))
         val height = constraints.constrainHeight(placeables.sumOf { it.height })
 
         layout(constraints.maxWidth, height) {
