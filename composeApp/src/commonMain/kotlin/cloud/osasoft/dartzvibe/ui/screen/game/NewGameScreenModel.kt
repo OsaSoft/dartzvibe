@@ -42,11 +42,6 @@ data class NewGameState(
     val error: String? = null,
     val createdSession: GameSession? = null,
 ) {
-    val selectedPlayers: List<Player>
-        get() = selectedPlayerIds.mapNotNull { id ->
-            availablePlayers.find { it.id == id }
-        }
-
     val maxPlayers: Int
         get() = gameMode.maxPlayers
 

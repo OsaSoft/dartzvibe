@@ -114,7 +114,6 @@ internal fun GameHeader(
     CurrentTurnDisplay(
         roundNumber = if (hideRoundNumber) null else state.currentRoundNumber,
         currentThrows = state.currentTurnThrows,
-        selectedMultiplier = state.selectedMultiplier,
         lastThrowResult = state.lastThrowResult,
         canUndo = state.canUndo,
         onUndo = onUndo,

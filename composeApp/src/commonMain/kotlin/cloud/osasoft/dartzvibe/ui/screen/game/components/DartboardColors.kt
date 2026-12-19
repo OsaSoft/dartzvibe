@@ -18,8 +18,6 @@ data class WheelColorScheme(
     val bull: Color,
     /** Color for segment divider lines */
     val divider: Color,
-    /** Color for segment numbers */
-    val numberColor: Color,
     /** Highlight color when a segment is touched */
     val highlight: Color,
     /** Highlight color for swipe-up (double) */
@@ -60,7 +58,6 @@ fun wheelColorScheme(): WheelColorScheme {
         wedgeSecondary = colorScheme.secondaryContainer,
         bull = colorScheme.tertiary,
         divider = colorScheme.outline,
-        numberColor = colorScheme.onSurface,
         // Neutral "touched" highlight: blue, so it can't be mistaken for the red/amber multiplier accents
         highlight = Color(0xFF42A5F5),
         // Red family like MultiplierColors.double, but a light rose (Red A100): the brand red would be
