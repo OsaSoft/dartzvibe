@@ -51,7 +51,7 @@ composeApp/src/
 └── iosMain/                # MainViewController (wires dependencies by hand), actuals
 ```
 
-- **DI:** kotlin-inject `AppComponent` is only used on Android (`DartzVibeApplication`). iOS builds its repositories by hand in `MainViewController.kt` (`IosAppDependencies`). Both pass the repositories to `App(...)`, which exposes them as `LocalXRepository` CompositionLocals.
+- **DI:** kotlin-inject `AppComponent` is only used on Android (`DartzVibeApplication`), and KSP generates it for Android only. iOS builds its repositories by hand in `MainViewController.kt` (`IosAppDependencies`). Both pass the repositories to `App(...)`, which exposes them as `LocalXRepository` CompositionLocals.
 
 ## Docs and rules index
 
