@@ -690,4 +690,105 @@ class TurnRewindTest : FreeSpec({
             reopened.lastThrowResult shouldBe ThrowResult.Success(37)
         }
     }
+
+    "Parcheesi games saved before the miss-knockout fix" - {
+        // Stored turns written out by hand, as the old engine saved them (not replayed through today's engine).
+        // 301: P1 to 291, P2 to 281, P1 bounces onto 281 with T10; both on 281, P2 to throw
+        val bothOn281 = listOf(
+            Turn(p1, listOf(t(20, TRIPLE), t(20, TRIPLE), t(20, TRIPLE)), scoreBeforeTurn = 0, scoreAfterTurn = 180),
+            Turn(p2, listOf(t(20, TRIPLE), t(20, TRIPLE), t(19, TRIPLE)), scoreBeforeTurn = 0, scoreAfterTurn = 177),
+            Turn(p1, listOf(t(20, TRIPLE), t(17, TRIPLE), t(0)), scoreBeforeTurn = 180, scoreAfterTurn = 291),
+            Turn(p2, listOf(t(20, TRIPLE), t(20, DOUBLE), t(4)), scoreBeforeTurn = 177, scoreAfterTurn = 281),
+            Turn(p1, listOf(t(10, TRIPLE)), scoreBeforeTurn = 291, scoreAfterTurn = 281, isBounce = true),
+        )
+
+        fun saved(turns: List<Turn>) = session(parcheesiConfig).copy(legs = listOf(Leg(turns = turns)))
+
+        "Should undo every turn of a game where two players share a score after a bounce" {
+            // GIVEN that save, played on legitimately: P2 moves to 286, P1 to 282; P2 to throw
+            val stored = saved(
+                bothOn281 +
+                    Turn(p2, listOf(t(5)), scoreBeforeTurn = 281, scoreAfterTurn = 286) +
+                    Turn(p1, listOf(t(1)), scoreBeforeTurn = 281, scoreAfterTurn = 282),
+            )
+            val loaded = GameEngine.fromSession(stored)
+            TurnRewind.canUndo(loaded) shouldBe true
+
+            // WHEN Undo goes back turn by turn (reopen a turn, remove its darts) to the empty leg
+            val steps = generateSequence(loaded) { engine -> TurnRewind.undo(engine)?.engine }.toList()
+
+            // THEN each stored turn reopens with its darts, the two players on 281 included
+            val reopened = steps.filter { it.getCurrentTurnThrows().size == 1 && it.getCurrentPlayerId() == p1 }
+            reopened.first().getCurrentTurnThrows() shouldBe listOf(t(1))
+            val bounce = steps.first { it.isTurnEnded() }
+            bounce.getCurrentTurnThrows() shouldBe listOf(t(10, TRIPLE))
+            bounce.getCurrentPlayerScore() shouldBe 281
+            bounce.getPlayerScore(p2) shouldBe 281
+            // AND it ends on the empty leg, with nothing rewritten on the way
+            steps.last().toGameSession() shouldBe session(parcheesiConfig)
+            steps.last().getCurrentTurnThrows().shouldBeEmpty()
+            steps.none { engine -> engine.toGameSession().currentLeg.turns.any { it.isPhantom } } shouldBe true
+        }
+
+        "Should reopen the turn right after the bounce with both players still on 281" {
+            // GIVEN the save right after the bounce plus P2's next turn
+            val stored = saved(bothOn281 + Turn(p2, listOf(t(5)), scoreBeforeTurn = 281, scoreAfterTurn = 286))
+
+            // WHEN Undo reopens P2's turn and removes its dart
+            val reopened = TurnRewind.rewindTurn(stored, crossLegBoundary = false).shouldNotBeNull()
+            val undone = TurnRewind.undo(reopened.engine).shouldNotBeNull().engine
+
+            // THEN the stored turns before it are untouched and both are on 281
+            reopened.engine.getCurrentTurnThrows() shouldBe listOf(t(5))
+            undone.toGameSession().currentLeg.turns shouldBe bothOn281
+            undone.getPlayerScore(p1) shouldBe 281
+            undone.getCurrentPlayerScore() shouldBe 281
+        }
+
+        // The old bug: P2 missed while sharing 281 with P1, which knocked P1 out (a phantom before P2's turn)
+        val missKnockedP1Out = bothOn281 +
+            Turn(p1, emptyList(), scoreBeforeTurn = 281, scoreAfterTurn = 0, isPhantom = true) +
+            Turn(p2, listOf(t(0), t(0), t(0)), scoreBeforeTurn = 281, scoreAfterTurn = 281)
+
+        "Should keep a knockout the old bug saved, and take it back only when its turn is undone" {
+            // GIVEN the save right after the turn whose miss knocked P1 out; P1 to throw
+            val stored = saved(missKnockedP1Out)
+            val loaded = GameEngine.fromSession(stored)
+
+            // THEN the game loads as saved: P1 is on 0
+            loaded.getPlayerScore(p1) shouldBe 0
+            loaded.getPlayerScore(p2) shouldBe 281
+            loaded.toGameSession() shouldBe stored
+
+            // WHEN Undo reopens P2's turn (replayed under today's rules)
+            val reopened = TurnRewind.undo(loaded).shouldNotBeNull().engine
+
+            // THEN its misses no longer knock anyone out: P1 is back on 281
+            reopened.getCurrentTurnThrows() shouldBe listOf(t(0), t(0), t(0))
+            reopened.getPlayerScore(p1) shouldBe 281
+            reopened.toGameSession().currentLeg.turns shouldBe bothOn281
+        }
+
+        "Should disable Undo into the leg once a turn was played after the old knockout" {
+            // GIVEN the same save with P1's next turn from 0 after it; P2 to throw
+            val stored = saved(missKnockedP1Out + Turn(p1, listOf(t(20)), scoreBeforeTurn = 0, scoreAfterTurn = 20))
+            val loaded = GameEngine.fromSession(stored)
+
+            // THEN the game still shows what was saved
+            loaded.getPlayerScore(p1) shouldBe 20
+            loaded.getPlayerScore(p2) shouldBe 281
+
+            // AND the leg can't be rewound (it no longer replays to itself), so Undo is off rather than rewriting it
+            TurnRewind.rewindTurn(stored, crossLegBoundary = false).shouldBeNull()
+            TurnRewind.canUndo(loaded) shouldBe false
+
+            // WHEN play goes on
+            val (next, result) = loaded.addThrow(5, SINGLE)
+
+            // THEN darts work, and a single dart can still be undone
+            result shouldBe ThrowResult.Success(286)
+            TurnRewind.canUndo(next) shouldBe true
+            TurnRewind.undo(next).shouldNotBeNull().engine.toGameSession() shouldBe stored
+        }
+    }
 })

@@ -15,6 +15,7 @@ import cloud.osasoft.dartzvibe.data.repository.FakePlayerRepository
 import cloud.osasoft.dartzvibe.domain.game.GameEngine
 import cloud.osasoft.dartzvibe.domain.game.ParcheesiRules
 import cloud.osasoft.dartzvibe.domain.game.ThrowResult
+import cloud.osasoft.dartzvibe.domain.game.TurnResult
 import cloud.osasoft.dartzvibe.domain.game.TurnRewind
 import cloud.osasoft.dartzvibe.domain.game.label
 import io.kotest.core.spec.style.FreeSpec
@@ -2274,6 +2275,126 @@ class ActiveGameScreenModelTest : FreeSpec({
                 // THEN it's saved off, and the game screen stays even while the setting still reads on
                 settings.getCurrentSettings().scoreboardMode shouldBe false
                 screenModel.state.value.showsScoreboard(scoreboardMode = true) shouldBe false
+            }
+        }
+    }
+
+    "Loading a game that is not in progress" - {
+        val classicConfig = GameConfig(
+            gameType = GameType.CLASSIC_301,
+            gameMode = GameMode.CLASSIC,
+            doubleOut = false,
+            playerIds = listOf(undoPlayer1Id, undoPlayer2Id),
+        )
+
+        // P1 scored 180 and P2 missed; then the game was finished or abandoned
+        fun played(): GameSession = listOf(
+            listOf(Throw(20, Multiplier.TRIPLE), Throw(20, Multiplier.TRIPLE), Throw(20, Multiplier.TRIPLE)),
+            listOf(Throw(0, Multiplier.SINGLE)),
+        ).fold(GameEngine.fromSession(GameSession(id = undoSessionId, config = classicConfig, startedAt = 0L))) {
+                engine,
+                throws,
+            ->
+            throws.fold(engine) { e, dart -> e.addThrow(dart.segment, dart.multiplier).first }.endTurn().first
+        }.toGameSession()
+
+        "Should show a completed game's Game Over dialog again, with no way to play on" - {
+            withData(nameFn = { "Scoreboard mode = $it" }, false, true) { scoreboardMode ->
+                runTest {
+                    // GIVEN a match P1 won, saved as COMPLETED (the process died with the Game Over dialog up)
+                    val won = GameEngine.fromSession(played())
+                        .addThrow(20, Multiplier.TRIPLE).first
+                        .addThrow(20, Multiplier.TRIPLE).first
+                        .addThrow(1, Multiplier.SINGLE).first
+                        .endTurn().first.toGameSession()
+                    won.status shouldBe GameStatus.COMPLETED
+
+                    // WHEN the game screen loads it
+                    val (screenModel, repository) = configScreenModel(config = classicConfig, session = won)
+                    val loaded = screenModel.state.value
+
+                    // THEN the Game Over dialog is up for the winner, without Undo, over the final scores
+                    loaded.isLoading shouldBe false
+                    loaded.showGameCompleteDialog shouldBe true
+                    loaded.isWinDialogUp shouldBe true
+                    loaded.lastTurnResult shouldBe TurnResult.MatchWon(undoPlayer1Id)
+                    loaded.canUndoWin shouldBe false
+                    loaded.getPlayerScore(undoPlayer1Id) shouldBe 0
+                    // AND Scoreboard mode can't cover it with a view that opens the keypad
+                    val showWinDialog = loaded.showLegWonDialog || loaded.showGameCompleteDialog
+                    (loaded.showsScoreboard(scoreboardMode) && !showWinDialog) shouldBe false
+
+                    // WHEN darts, End Turn and Undo are tried anyway
+                    screenModel.openScoring()
+                    screenModel.onScoreSelect(20, Multiplier.SINGLE)
+                    screenModel.onMiss()
+                    screenModel.endTurn()
+                    screenModel.undo()
+                    screenModel.undoWin()
+                    advanceUntilIdle()
+
+                    // THEN nothing changes on screen or in the saved game
+                    screenModel.state.value.currentTurnThrows.shouldBeEmpty()
+                    screenModel.state.value.showGameCompleteDialog shouldBe true
+                    repository.saved() shouldBe won
+                }
+            }
+        }
+
+        "Should show that an abandoned game has ended, with no input" - {
+            withData(nameFn = { "Scoreboard mode = $it" }, false, true) { scoreboardMode ->
+                runTest {
+                    // GIVEN an abandoned game
+                    val abandoned = played().copy(status = GameStatus.ABANDONED)
+
+                    // WHEN the game screen loads it
+                    val (screenModel, repository) = configScreenModel(config = classicConfig, session = abandoned)
+                    val loaded = screenModel.state.value
+
+                    // THEN the screen says so instead of showing the game (no keypad, no scoreboard to tap)
+                    loaded.isLoading shouldBe false
+                    loaded.error shouldBe "This game was abandoned"
+                    loaded.showsScoreboard(scoreboardMode) shouldBe false
+                    loaded.showGameCompleteDialog shouldBe false
+
+                    // WHEN darts, End Turn and Undo are tried anyway
+                    screenModel.openScoring()
+                    screenModel.onScoreSelect(20, Multiplier.SINGLE)
+                    screenModel.endTurn()
+                    screenModel.undo()
+                    advanceUntilIdle()
+
+                    // THEN the saved game is untouched
+                    screenModel.state.value.currentTurnThrows.shouldBeEmpty()
+                    repository.saved() shouldBe abandoned
+                }
+            }
+        }
+
+        "Should not crash on a Checkout Practice save without targets" {
+            runTest {
+                // GIVEN a practice game whose target list is empty (malformed save)
+                val config = GameConfig(
+                    gameType = GameType.CHECKOUT_EASY,
+                    gameMode = GameMode.CHECKOUT_PRACTICE,
+                    playerIds = listOf(undoPlayer1Id),
+                    checkoutPracticeTargets = emptyList(),
+                )
+                val (screenModel, repository) = configScreenModel(config)
+                val stored = repository.saved()
+
+                // WHEN a dart is entered and the turn ended
+                screenModel.onScoreSelect(20, Multiplier.DOUBLE)
+                screenModel.endTurn()
+                advanceUntilIdle()
+
+                // THEN nothing happens: no crash, no dart, nothing saved
+                screenModel.state.value.currentTurnThrows.shouldBeEmpty()
+                // (the refused dart and End Turn leave no result behind either)
+                screenModel.state.value.lastThrowResult.shouldBeNull()
+                screenModel.state.value.lastTurnResult.shouldBeNull()
+                screenModel.state.value.error.shouldBeNull()
+                repository.saved() shouldBe stored
             }
         }
     }
