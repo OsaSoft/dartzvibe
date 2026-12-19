@@ -23,9 +23,9 @@ val hasReleaseSigning = listOf("storeFile", "storePassword", "keyAlias", "keyPas
     .none { keystoreProperties.getProperty(it).isNullOrBlank() }
 
 kotlin {
-    // Set language and API version for all targets to help IntelliJ recognize Kotlin 2.0+ APIs
+    // Language level 2.1 although the Kotlin plugin is newer: R8 in this AGP version cannot read newer Kotlin
+    // metadata ("An error occurred when parsing kotlin metadata" in minifyReleaseWithR8). Drop it when AGP is upgraded.
     compilerOptions {
-        apiVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_1)
         languageVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_1)
     }
 
@@ -184,8 +184,6 @@ android {
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        apiVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_1)
-        languageVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_1)
     }
 }
 
