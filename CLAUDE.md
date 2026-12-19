@@ -47,7 +47,7 @@ composeApp/src/
 ├── commonMain/sqldelight/  # *.sq schemas + migrations/*.sqm
 ├── commonMain/composeResources/  # bundled font (Scoreboard mode) and its licence, drawables
 ├── commonTest/             # Kotest specs + Fake*Repository for ScreenModel tests
-├── androidUnitTest/        # JVM-only specs: DatabaseMigrationTest (real SQLite via JdbcSqliteDriver)
+├── androidUnitTest/        # JVM-only specs on real SQLite (JdbcSqliteDriver): DatabaseMigrationTest, repository impls, golden stored JSON
 ├── androidMain/            # MainActivity, DartzVibeApplication (builds AppComponent), actuals
 └── iosMain/                # MainViewController (wires dependencies by hand), actuals
 ```

@@ -32,10 +32,6 @@ SELECT * FROM GameSession WHERE id = ?;
 selectByStatus:
 SELECT * FROM GameSession WHERE status = ? ORDER BY startedAt DESC;
 
--- Get games involving a specific player
-selectByPlayerId:
-SELECT * FROM GameSession WHERE playerIds LIKE ? ORDER BY startedAt DESC;
-
 -- Insert a new game session
 insert:
 INSERT INTO GameSession (id, gameType, gameMode, doubleIn, doubleOut, playerIds, legsToWin, legsJson, currentLegIndex, status, startedAt, finishedAt, winnerId, cricketSegments, checkoutPracticeTargets, rouletteTargetSegments, rouletteRounds, rouletteTargetScore)
@@ -52,7 +48,3 @@ DELETE FROM GameSession WHERE id = ?;
 -- Count completed games
 countCompleted:
 SELECT COUNT(*) FROM GameSession WHERE status = 'COMPLETED';
-
--- Count games won by player
-countWonByPlayer:
-SELECT COUNT(*) FROM GameSession WHERE winnerId = ?;
