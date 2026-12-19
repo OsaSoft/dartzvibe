@@ -33,18 +33,19 @@ composeApp/src/
 │   ├── App.kt              # root composable; provides repositories as CompositionLocals
 │   ├── di/AppComponent.kt  # kotlin-inject (Android only, see DI below)
 │   ├── config/             # BuildInfo (version name); generated into build/, no file in src
-│   ├── data/model/         # GameSession, GameConfig, Leg, Turn, Throw, enums, statistics models, FixedDecimal
+│   ├── data/model/         # GameSession, GameConfig, Leg, Turn, Throw, enums, Player, AppSettingsData, statistics models, FixedDecimal
 │   ├── data/repository/    # Player, Game, AppSettings repositories (interface + Impl)
 │   ├── data/local/         # expect DatabaseDriverFactory / SettingsFactory
-│   ├── domain/game/        # GameEngine facade, one ModeEngine per GameMode, GameEngineHelper, CheckoutCalculator
+│   ├── domain/game/        # GameEngine facade, one ModeEngine per GameMode, GameEngineHelper, TurnRewind (undo), per-mode *Rules, CheckoutCalculator, KnockoutCalculator
 │   ├── domain/statistics/  # StatisticsCalculator
 │   ├── domain/history/     # pure per-mode context for the Game Details turn history
 │   ├── domain/achievements/ # achievement catalog and AchievementEvaluator (derived from saved games, nothing stored)
 │   ├── ui/screen/<feature>/            # Voyager Screen + ScreenModel pairs
 │   ├── ui/screen/game/components/      # keypad, radial dartboard, Cricket pad, Roulette quick-input pad, MultiplierButton, scoreboards, checkout hint
-│   ├── ui/theme/           # Theme.kt, MultiplierColors, AvatarColors
-│   └── util/               # expect TimeUtils (currentTimeMillis), KeepScreenOn
+│   ├── ui/theme/           # Theme.kt, MultiplierColors, BrandColors, ResultColors, AvatarColors
+│   └── util/               # expect TimeUtils (currentTimeMillis, formatDate, formatDateTime), KeepScreenOn, LightSystemBarIcons
 ├── commonMain/sqldelight/  # *.sq schemas + migrations/*.sqm
+├── commonMain/composeResources/  # bundled font (Scoreboard mode) and its licence, drawables
 ├── commonTest/             # Kotest specs + Fake*Repository for ScreenModel tests
 ├── androidUnitTest/        # JVM-only specs: DatabaseMigrationTest (real SQLite via JdbcSqliteDriver)
 ├── androidMain/            # MainActivity, DartzVibeApplication (builds AppComponent), actuals

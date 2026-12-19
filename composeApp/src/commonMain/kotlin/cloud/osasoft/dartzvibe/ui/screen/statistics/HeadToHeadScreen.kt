@@ -349,11 +349,7 @@ private fun H2HStatisticsContent(
     Spacer(modifier = Modifier.height(16.dp))
 
     // Recent Games Section
-    RecentGamesSection(
-        games = stats.recentGames,
-        player1 = player1,
-        player2 = player2,
-    )
+    RecentGamesSection(games = stats.recentGames)
 }
 
 @Suppress("ktlint:standard:function-naming")
@@ -464,7 +460,7 @@ private fun WinLossRecordCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "${stats.gamesPlayed} games played",
+                text = stats.gamesPlayedLabel,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
             )
@@ -579,7 +575,7 @@ private fun comparisonRows(
             )
     }
 
-    rows += CompRow("Win Rate", "${p1.winRate.format(1)}%", "${p2.winRate.format(1)}%", p1.winRate, p2.winRate)
+    rows += CompRow("Win Rate", p1.winRateDisplay, p2.winRateDisplay, p1.winRate, p2.winRate)
     rows +=
         CompRow(
             "Leg Win Rate",
@@ -696,11 +692,7 @@ private fun ComparisonRow(
 @Suppress("ktlint:standard:function-naming")
 @OptIn(ExperimentalUuidApi::class)
 @Composable
-private fun RecentGamesSection(
-    games: List<H2HGameSummary>,
-    player1: Player,
-    player2: Player,
-) {
+private fun RecentGamesSection(games: List<H2HGameSummary>) {
     var expanded by remember { mutableStateOf(false) }
 
     Card(
@@ -735,11 +727,7 @@ private fun RecentGamesSection(
             AnimatedVisibility(visible = expanded) {
                 Column(modifier = Modifier.padding(top = 12.dp)) {
                     games.forEach { game ->
-                        RecentGameRow(
-                            game = game,
-                            player1 = player1,
-                            player2 = player2,
-                        )
+                        RecentGameRow(game = game)
                     }
                 }
             }
@@ -759,17 +747,7 @@ private fun RecentGamesSection(
 @Suppress("ktlint:standard:function-naming")
 @OptIn(ExperimentalUuidApi::class)
 @Composable
-private fun RecentGameRow(
-    game: H2HGameSummary,
-    player1: Player,
-    player2: Player,
-) {
-    val winner = when (game.winnerId) {
-        player1.id -> player1
-        player2.id -> player2
-        else -> null
-    }
-
+private fun RecentGameRow(game: H2HGameSummary) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -784,7 +762,7 @@ private fun RecentGameRow(
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (winner != null) {
+                if (game.winnerId != null) {
                     Icon(
                         Icons.Default.EmojiEvents,
                         contentDescription = "Winner",
@@ -794,7 +772,7 @@ private fun RecentGameRow(
                     Spacer(modifier = Modifier.width(4.dp))
                 }
                 Text(
-                    text = winner?.name ?: "Draw",
+                    text = game.winnerLabel,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )

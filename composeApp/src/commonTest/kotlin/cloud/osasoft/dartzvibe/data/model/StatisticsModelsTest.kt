@@ -1,6 +1,7 @@
 package cloud.osasoft.dartzvibe.data.model
 
 import io.kotest.core.spec.style.FreeSpec
+import io.kotest.datatest.withData
 import io.kotest.matchers.shouldBe
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -18,9 +19,11 @@ class StatisticsModelsTest : FreeSpec({
         gamesWon: Int,
         legsPlayed: Int = 0,
         legsWon: Int = 0,
+        gamesWithOpponents: Int = gamesPlayed,
     ): PlayerStatistics = PlayerStatistics(
         playerId = playerId,
         gamesPlayed = gamesPlayed,
+        gamesWithOpponents = gamesWithOpponents,
         gamesWon = gamesWon,
         gamesWonList = emptyList(),
         legsPlayed = legsPlayed,
@@ -46,6 +49,24 @@ class StatisticsModelsTest : FreeSpec({
             stats.legWinRate.format(1) shouldBe "80.0"
         }
 
+        "Should measure the win rate over the games with opponents only" {
+            // GIVEN 5 games, 2 of them solo, and 1 win
+            val stats = statsWith(gamesPlayed = 5, gamesWon = 1, gamesWithOpponents = 3)
+
+            // THEN 1 of 3
+            stats.winRate.format(1) shouldBe "33.3"
+            stats.winRateDisplay shouldBe "33.3%"
+        }
+
+        "Should show a dash instead of a win rate for a player who only played alone" {
+            // GIVEN 2 solo games
+            val stats = statsWith(gamesPlayed = 2, gamesWon = 0, gamesWithOpponents = 0)
+
+            // THEN
+            stats.winRate shouldBe FixedDecimal.ZERO
+            stats.winRateDisplay shouldBe "-"
+        }
+
         "Should return 0 win rate when no games played" {
             // GIVEN empty stats
             val stats = PlayerStatistics.empty(playerId)
@@ -68,6 +89,58 @@ class StatisticsModelsTest : FreeSpec({
             stats.legsWon shouldBe 0
             stats.totalTurns shouldBe 0
             stats.modeStats shouldBe null
+        }
+    }
+
+    "Head-to-head" - {
+        val otherId = Uuid.parse("00000000-0000-0000-0000-000000000002")
+        val thirdId = Uuid.parse("00000000-0000-0000-0000-000000000003")
+
+        fun h2h(gamesPlayed: Int, player1Wins: Int, player2Wins: Int) = HeadToHeadStatistics
+            .empty(playerId, otherId)
+            .copy(gamesPlayed = gamesPlayed, player1Wins = player1Wins, player2Wins = player2Wins)
+
+        fun summary(winnerId: Uuid?, winnerName: String?) = H2HGameSummary(
+            sessionId = playerId,
+            timestamp = 0L,
+            gameType = GameType.CLASSIC_501,
+            winnerId = winnerId,
+            winnerName = winnerName,
+            player1LegsWon = 0,
+            player2LegsWon = 0,
+        )
+
+        "Should make the record add up to the games played" - {
+            data class Case(val played: Int, val wins1: Int, val wins2: Int, val others: Int, val label: String)
+
+            withData(
+                nameFn = { it.label },
+                Case(played = 3, wins1 = 2, wins2 = 1, others = 0, label = "3 games played"),
+                Case(played = 1, wins1 = 1, wins2 = 0, others = 0, label = "1 game played"),
+                Case(played = 5, wins1 = 2, wins2 = 1, others = 2, label = "5 games played \u00b7 2 won by others"),
+            ) { case ->
+                // GIVEN / WHEN
+                val stats = h2h(case.played, case.wins1, case.wins2)
+
+                // THEN
+                stats.otherWins shouldBe case.others
+                stats.player1Wins + stats.player2Wins + stats.otherWins shouldBe stats.gamesPlayed
+                stats.gamesPlayedLabel shouldBe case.label
+            }
+        }
+
+        "Should name the winner of a recent game" - {
+            data class Case(val name: String, val summary: H2HGameSummary, val expected: String)
+
+            withData(
+                nameFn = { it.name },
+                Case("one of the two", summary(playerId, "Alice"), "Alice"),
+                Case("a third player", summary(thirdId, "Carol"), "Carol"),
+                Case("a deleted player", summary(thirdId, null), "Another player"),
+                Case("nobody", summary(null, null), "No winner"),
+            ) { case ->
+                case.summary.winnerLabel shouldBe case.expected
+            }
         }
     }
 

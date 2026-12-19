@@ -363,7 +363,7 @@ private fun ParcheesiContent(
 ) {
     val koRatio = if (mode.hasKnockoutData) formatDecimal(mode.knockoutRatio) else "N/A"
     StatRow {
-        StatCard("Win Rate", formatPercent(statistics.winRate), Modifier.weight(1f))
+        StatCard("Win Rate", statistics.winRateDisplay, Modifier.weight(1f))
         StatCard("KO Ratio", koRatio, Modifier.weight(1f))
     }
     Spacer(modifier = Modifier.height(16.dp))
@@ -418,7 +418,7 @@ private fun RouletteContent(
     Spacer(modifier = Modifier.height(16.dp))
     StatRow {
         StatCard("Hit Rate", formatPercent(mode.hitRate), Modifier.weight(1f))
-        StatCard("Win Rate", formatPercent(statistics.winRate), Modifier.weight(1f))
+        StatCard("Win Rate", statistics.winRateDisplay, Modifier.weight(1f))
     }
     Spacer(modifier = Modifier.height(16.dp))
     RecordSection(statistics, expandedSections, onToggleSection)
@@ -463,10 +463,19 @@ private fun RecordSection(
     onToggleSection: (StatSection) -> Unit,
 ) {
     SectionTitle("Record")
+    if (statistics.gamesWithOpponents == 0) {
+        // Only solo games: nothing was won or lost, so "0/0" would read like missing data
+        Text(
+            "Solo games only so far. Wins are counted in games against an opponent.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
     ExpandableStatCard(
         title = "Games Won",
         count = statistics.gamesWon,
-        subtitle = "${statistics.gamesWon}/${statistics.gamesPlayed}",
+        subtitle = "${statistics.gamesWon}/${statistics.gamesWithOpponents}",
         gameRefs = statistics.gamesWonList,
         isExpanded = StatSection.GAMES_WON in expandedSections,
         onToggle = { onToggleSection(StatSection.GAMES_WON) },

@@ -9,6 +9,7 @@ import cloud.osasoft.dartzvibe.data.model.Leg
 import cloud.osasoft.dartzvibe.data.model.Multiplier
 import cloud.osasoft.dartzvibe.data.model.Throw
 import cloud.osasoft.dartzvibe.data.model.Turn
+import cloud.osasoft.dartzvibe.domain.game.scoredTurns
 import cloud.osasoft.dartzvibe.domain.history.DartOutcome
 import cloud.osasoft.dartzvibe.domain.history.RouletteTurnContext
 import cloud.osasoft.dartzvibe.domain.history.cricketTurnEffects
@@ -308,11 +309,13 @@ object AchievementEvaluator {
     }
 
     /**
-     * Points a Classic turn scored, from its stored scores: under double-in, darts before the first double count 0
-     * although [Turn.totalScore] still adds them up.
+     * Points a Classic turn scored ([scoredTurns]): under double-in, darts before the first double count 0 although
+     * [Turn.totalScore] still adds them up.
      */
     private fun classicTurnTotal(test: (Int) -> Boolean) = Rule.Feat(mode = GameMode.CLASSIC) { game, p ->
-        game.turnsOf(p).any { !it.isBust && test(it.scoreBeforeTurn - it.scoreAfterTurn) }
+        game.legs
+            .flatMap { leg -> scoredTurns(leg, game.config) }
+            .any { it.turn.playerId == p && !it.turn.isBust && test(it.points) }
     }
 
     /** A Classic leg's winning turn: the only way a countdown score reaches 0. */
@@ -392,8 +395,3 @@ object AchievementEvaluator {
     private fun isBullseye(dart: Throw): Boolean = dart.segment == LEGACY_BULLSEYE_SEGMENT ||
         (dart.segment == BULL_SEGMENT && dart.multiplier == Multiplier.DOUBLE)
 }
-
-/** A completed game [playerId] won against at least one opponent: a solo game is never a win. */
-@OptIn(ExperimentalUuidApi::class)
-fun GameSession.isWonAgainstOpponents(playerId: Uuid): Boolean =
-    status == GameStatus.COMPLETED && winnerId == playerId && config.playerIds.size >= 2

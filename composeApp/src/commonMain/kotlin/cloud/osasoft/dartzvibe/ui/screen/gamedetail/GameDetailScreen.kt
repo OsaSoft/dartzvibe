@@ -74,6 +74,7 @@ import cloud.osasoft.dartzvibe.data.model.Turn
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
 import cloud.osasoft.dartzvibe.domain.game.ParcheesiRules
+import cloud.osasoft.dartzvibe.domain.game.scoredTurns
 import cloud.osasoft.dartzvibe.domain.history.CricketTurnEffect
 import cloud.osasoft.dartzvibe.domain.history.DartOutcome
 import cloud.osasoft.dartzvibe.domain.history.ParcheesiKnockout
@@ -461,11 +462,13 @@ private fun LegSection(
 
                         GameMode.ROULETTE -> RouletteLegContent(leg, session, players)
 
+                        // The points each turn scored: under double-in, darts before the first double count 0
                         GameMode.CLASSIC ->
-                            leg.playerTurns.forEach { turn ->
+                            remember(leg, session.config) { scoredTurns(leg, session.config) }.forEach { scored ->
                                 TurnRow(
-                                    turn = turn,
-                                    playerName = players[turn.playerId]?.name ?: "Unknown",
+                                    turn = scored.turn,
+                                    playerName = players[scored.turn.playerId]?.name ?: "Unknown",
+                                    points = scored.points,
                                 )
                             }
 
@@ -486,8 +489,8 @@ private fun TurnRow(
     showCheckout: Boolean = true,
     showBounce: Boolean = false,
     knockouts: List<KnockoutDisplay> = emptyList(),
-    // The turn's points; Parcheesi passes the darts that counted
-    points: Int = turn.totalScore,
+    // The points the turn scored, which is not always the sum of its darts
+    points: Int,
     // Parcheesi: per dart, whether it didn't count (exact target without the double-out double)
     nonCountingDarts: List<Boolean> = emptyList(),
 ) {

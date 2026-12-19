@@ -9,7 +9,6 @@ import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
 import cloud.osasoft.dartzvibe.domain.achievements.AchievementEvaluator
 import cloud.osasoft.dartzvibe.domain.achievements.AchievementStatus
-import cloud.osasoft.dartzvibe.domain.achievements.isWonAgainstOpponents
 import cloud.osasoft.dartzvibe.domain.statistics.StatisticsCalculator
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CoroutineDispatcher
