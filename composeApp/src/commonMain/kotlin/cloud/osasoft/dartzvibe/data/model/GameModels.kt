@@ -255,10 +255,13 @@ data class GameConfig(
 
 /**
  * Represents a single dart throw.
+ *
+ * @property segment 1-20, 25 for the bull (SINGLE = outer bull, DOUBLE = bullseye) or 0 for a miss. Old saves may
+ *   hold 50 for the bullseye.
  */
 @Serializable
 data class Throw(
-    val segment: Int, // 1-20, 25 (outer bull), 50 (bullseye)
+    val segment: Int,
     val multiplier: Multiplier,
 ) {
     val score: Int get() = segment * multiplier.value
@@ -319,6 +322,7 @@ data class CheckoutPracticeState(
  * @property winnerId The player who won this leg, or null if not yet won.
  * @property cricketState Cricket-specific state (marks and points per player).
  * @property checkoutPracticeState Checkout practice-specific state (targets and results).
+ * @property rouletteState Roulette-specific state (the current round).
  */
 @OptIn(ExperimentalUuidApi::class)
 @Serializable

@@ -637,7 +637,7 @@ class ActiveGameScreenModel(
 
     /**
      * Undo from the leg-won / game-over dialogs: closes the dialog, reverts the leg (and match) win and reopens
-     * the winning turn with its last dart in place.
+     * the winning turn with its last dart in place (a Checkout Practice checkout: without its checkout dart).
      */
     fun undoWin() {
         val current = _state.value
