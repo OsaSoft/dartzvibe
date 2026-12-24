@@ -26,6 +26,8 @@ internal data class ParcheesiModeEngine(
 
     override fun isTurnEnded(): Boolean = isBounced
 
+    override fun isWinPending(): Boolean = pendingScore == config.targetScore && !isBounced
+
     override fun addThrow(throwObj: Throw): Pair<ModeEngine, ThrowResult> {
         val currentScore = pendingScore ?: playerScore(currentPlayerId())
         val rawNewScore = currentScore + throwObj.score
@@ -33,7 +35,13 @@ internal data class ParcheesiModeEngine(
 
         return when {
             rawNewScore < targetScore -> {
-                val knockedOut = detectKnockouts(rawNewScore, currentPlayerId())
+                // A dart that scores nothing lands nowhere: it never knocks out a player who shares the thrower's
+                // score (two players can share one after a bounce)
+                val knockedOut = if (rawNewScore == currentScore) {
+                    emptyList()
+                } else {
+                    detectKnockouts(rawNewScore, currentPlayerId())
+                }
                 if (knockedOut.isNotEmpty()) {
                     val updatedSession = applyKnockoutsToSession(knockedOut)
                     val newEngine = ParcheesiModeEngine(
@@ -82,11 +90,7 @@ internal data class ParcheesiModeEngine(
     override fun endTurn(): Pair<ModeEngine, TurnResult> {
         val currentPlayerId = currentPlayerId()
         val scoreBeforeTurn = playerScore(currentPlayerId)
-        val scoreAfterTurn = if (isBounced) {
-            pendingScore ?: scoreBeforeTurn
-        } else {
-            pendingScore ?: scoreBeforeTurn
-        }
+        val scoreAfterTurn = pendingScore ?: scoreBeforeTurn
 
         val turn = Turn(
             playerId = currentPlayerId,

@@ -2,40 +2,19 @@ package cloud.osasoft.dartzvibe.ui.screen.game
 
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
-import cloud.osasoft.dartzvibe.data.model.CheckoutPracticeState
-import cloud.osasoft.dartzvibe.data.model.CricketSegments
-import cloud.osasoft.dartzvibe.data.model.CricketState
-import cloud.osasoft.dartzvibe.data.model.GameMode
 import cloud.osasoft.dartzvibe.data.model.GameSession
 import cloud.osasoft.dartzvibe.data.model.GameStatus
-import cloud.osasoft.dartzvibe.data.model.GameType
 import cloud.osasoft.dartzvibe.data.model.Multiplier
-import cloud.osasoft.dartzvibe.data.model.Player
-import cloud.osasoft.dartzvibe.data.model.RouletteState
-import cloud.osasoft.dartzvibe.data.model.Throw
 import cloud.osasoft.dartzvibe.data.repository.AppSettingsRepository
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
-import cloud.osasoft.dartzvibe.domain.achievements.Achievement
-import cloud.osasoft.dartzvibe.domain.achievements.AchievementEvaluator
-import cloud.osasoft.dartzvibe.domain.game.CheckoutCalculator
-import cloud.osasoft.dartzvibe.domain.game.CheckoutPath
-import cloud.osasoft.dartzvibe.domain.game.CricketRules
-import cloud.osasoft.dartzvibe.domain.game.CricketTurnSummary
 import cloud.osasoft.dartzvibe.domain.game.GameEngine
-import cloud.osasoft.dartzvibe.domain.game.GameEngineHelper
-import cloud.osasoft.dartzvibe.domain.game.KnockoutCalculator
-import cloud.osasoft.dartzvibe.domain.game.KnockoutRoute
-import cloud.osasoft.dartzvibe.domain.game.LastTurn
-import cloud.osasoft.dartzvibe.domain.game.ParcheesiRules
 import cloud.osasoft.dartzvibe.domain.game.RewindResult
-import cloud.osasoft.dartzvibe.domain.game.RouletteRules
 import cloud.osasoft.dartzvibe.domain.game.ThrowResult
 import cloud.osasoft.dartzvibe.domain.game.TurnResult
 import cloud.osasoft.dartzvibe.domain.game.TurnRewind
 import cloud.osasoft.dartzvibe.ui.screen.launchToCompletion
 import co.touchlab.kermit.Logger
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,331 +25,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
-
-/** [playerId] unlocked [achievement] in this game. */
-@OptIn(ExperimentalUuidApi::class)
-data class AchievementUnlock(
-    val playerId: Uuid,
-    val achievement: Achievement,
-)
-
-/** The content of the checkout slot: a checkout route, or (Parcheesi) a knockout suggestion. */
-sealed interface CheckoutSlotHint {
-    data class Checkout(
-        val options: List<CheckoutPath>,
-    ) : CheckoutSlotHint
-
-    data class Knockout(
-        val routes: List<KnockoutRoute>,
-    ) : CheckoutSlotHint
-}
-
-@OptIn(ExperimentalUuidApi::class)
-data class ActiveGameState(
-    val session: GameSession? = null,
-    val players: Map<Uuid, Player> = emptyMap(),
-    val engine: GameEngine? = null,
-    val selectedMultiplier: Multiplier = Multiplier.SINGLE,
-    val lastThrowResult: ThrowResult? = null,
-    val lastTurnResult: TurnResult? = null,
-    val isLoading: Boolean = true,
-    val isSaving: Boolean = false,
-    val error: String? = null,
-    val showGameCompleteDialog: Boolean = false,
-    val showLegWonDialog: Boolean = false,
-    val showKnockoutDialog: Boolean = false,
-    val knockedOutPlayerIds: List<Uuid> = emptyList(),
-    /**
-     * The engine after the winning `endTurn` (next leg, or the finished match) while a win dialog shows. [engine]
-     * stays the one before it, so the screen behind the dialog shows the leg as it ended.
-     */
-    val pendingWinEngine: GameEngine? = null,
-    /**
-     * Scoreboard mode only: the player tapped the scoreboard view to enter their darts, so the normal game screen
-     * shows. Cleared whenever the turn passes on, which brings the scoreboard back for the next thrower.
-     */
-    val isScoringOpen: Boolean = false,
-    /** Achievements unlocked mid-game, waiting to be shown one at a time; the first is on screen. */
-    val celebrations: List<AchievementUnlock> = emptyList(),
-    /** What the finished game unlocked, for the final results dialog. Empty until the match is won. */
-    val gameAchievements: List<AchievementUnlock> = emptyList(),
-) {
-    /** Whether the scoreboard view covers the game: Scoreboard mode is on and nobody is entering darts. */
-    fun showsScoreboard(scoreboardMode: Boolean): Boolean =
-        scoreboardMode && !isScoringOpen && !isLoading && error == null && engine != null
-
-    val currentPlayerId: Uuid?
-        get() = engine?.getCurrentPlayerId()
-
-    val currentPlayerScore: Int
-        get() = engine?.getCurrentPlayerScore() ?: 0
-
-    val currentTurnThrows: List<Throw>
-        get() = engine?.getCurrentTurnThrows() ?: emptyList()
-
-    val currentRoundNumber: Int
-        get() = session?.let { GameEngineHelper.getRoundNumber(it) } ?: 1
-
-    val throwsRemaining: Int
-        get() = 3 - currentTurnThrows.size
-
-    val isBusted: Boolean
-        get() = lastThrowResult is ThrowResult.Bust
-
-    val isBounced: Boolean
-        get() = lastThrowResult is ThrowResult.BounceBack
-
-    /** A reopened winning turn (after a dialog Undo) takes no more darts: End Turn wins again, Undo removes it. */
-    val isWinningDartThrown: Boolean
-        get() = lastThrowResult is ThrowResult.Checkout || lastThrowResult is ThrowResult.CricketWin
-
-    val isTurnEnded: Boolean
-        get() = isBusted || isBounced || isWinningDartThrown
-
-    val canThrow: Boolean
-        get() = throwsRemaining > 0 && !isTurnEnded
-
-    /** Darts in the current turn, or an earlier turn in this leg to go back to. Never into a finished leg. */
-    // Lazy: a rewind check replays the leg, so compute it at most once per state
-    val canUndo: Boolean by lazy { engine?.let { TurnRewind.canUndo(it) } == true }
-
-    /** Whether the win dialogs offer Undo: false when the stored leg can't be replayed. */
-    val canUndoWin: Boolean by lazy { pendingWinEngine?.let { TurnRewind.canUndoWin(it) } == true }
-
-    /** A win dialog is up, or its win is still pending: darts, End Turn and the normal Undo do nothing. */
-    val isWinDialogUp: Boolean
-        get() = pendingWinEngine != null || showLegWonDialog || showGameCompleteDialog
-
-    /** Continue swapped the next leg in under the Leg Won dialog; the UI closes it once that leg is drawn. */
-    val isLegWonDialogClosing: Boolean
-        get() = showLegWonDialog && pendingWinEngine == null
-
-    /** The state after the win, for the results dialogs (final scores, round results); this state otherwise. */
-    val resultState: ActiveGameState by lazy {
-        pendingWinEngine?.let { copy(engine = it, session = it.toGameSession(), pendingWinEngine = null) } ?: this
-    }
-
-    val isGameComplete: Boolean
-        get() = session?.status == GameStatus.COMPLETED
-
-    val isCountUp: Boolean
-        get() = session?.config?.isCountUp == true
-
-    val isCricket: Boolean
-        get() = session?.config?.isCricket == true
-
-    val targetScore: Int
-        get() = session?.config?.targetScore ?: 501
-
-    val cricketState: CricketState?
-        get() = engine?.getCricketState()
-
-    /**
-     * Marks and points of the current Cricket turn's darts so far, or null outside Cricket. Replayed from the
-     * leg's committed state (the turn start), so it follows undo and never depends on the last dart alone.
-     */
-    val cricketTurnSummary: CricketTurnSummary? by lazy {
-        val engine = engine ?: return@lazy null
-        val config = engine.config
-        if (!config.isCricket) return@lazy null
-        CricketRules.turnSummary(
-            turnStartState = engine.toGameSession().currentLeg.cricketState
-                ?: CricketState(segments = config.cricketSegments ?: CricketSegments.standard()),
-            throws = engine.getCurrentTurnThrows(),
-            playerId = engine.getCurrentPlayerId(),
-            playerIds = config.playerIds,
-        )
-    }
-
-    val isCheckoutPractice: Boolean
-        get() = session?.config?.isCheckoutPractice == true
-
-    val checkoutPracticeState: CheckoutPracticeState?
-        get() = engine?.getCheckoutPracticeState()
-
-    val currentCheckoutTarget: Int?
-        get() = checkoutPracticeState?.let { state ->
-            if (state.isComplete) null else state.currentTarget
-        }
-
-    /**
-     * The Practice header's "Remaining" line, or null while it is hidden: before the first scoring dart (it would
-     * repeat the target) and at 0 (the checkout's darts row already says OUT!, live or reopened by Undo).
-     */
-    val checkoutPracticeRemaining: Int?
-        get() = currentPlayerScore.takeIf { isCheckoutPractice && it != currentCheckoutTarget && it != 0 }
-
-    val checkoutRoundNumber: Int
-        get() = (checkoutPracticeState?.currentRoundIndex ?: 0) + 1
-
-    val checkoutTotalRounds: Int
-        get() = checkoutPracticeState?.totalRounds ?: 0
-
-    val isRoulette: Boolean
-        get() = session?.config?.isRoulette == true
-
-    val rouletteState: RouletteState?
-        get() = engine?.getRouletteState()
-
-    /**
-     * Current Roulette target, or null outside Roulette. Mirrors `RouletteModeEngine`: a missing or empty
-     * target list falls back to 1 and a missing state to the first round, so the input pad always renders.
-     */
-    val currentRouletteTarget: Int?
-        get() {
-            if (!isRoulette) return null
-            val roundIndex = rouletteState?.currentRoundIndex ?: 0
-            return RouletteRules.targetFor(session?.config?.rouletteTargetSegments, roundIndex)
-        }
-
-    /**
-     * Points the current player has scored so far this turn in Roulette, or null outside Roulette.
-     * Taken from the engine (pending score minus committed score), so it always matches the score cards.
-     */
-    val rouletteTurnPoints: Int?
-        get() {
-            if (!isRoulette) return null
-            val playerId = currentPlayerId ?: return 0
-            return currentPlayerScore - getPlayerScore(playerId)
-        }
-
-    /**
-     * Points the current Parcheesi turn has scored so far, or null outside Parcheesi: the running score minus the
-     * committed one, so a dart that doesn't count (exact target without the double-out double) adds nothing.
-     */
-    val parcheesiTurnPoints: Int?
-        get() {
-            if (session?.config?.gameMode != GameMode.PARCHEESI) return null
-            val playerId = currentPlayerId ?: return 0
-            return currentPlayerScore - getPlayerScore(playerId)
-        }
-
-    /**
-     * Points the current Classic turn has scored so far, or null outside Classic: what it took off the committed
-     * score, so darts thrown before doubling in under double-in add nothing.
-     */
-    val classicTurnPoints: Int?
-        get() {
-            if (session?.config?.gameMode != GameMode.CLASSIC) return null
-            val playerId = currentPlayerId ?: return 0
-            return getPlayerScore(playerId) - currentPlayerScore
-        }
-
-    /**
-     * Parcheesi only: for each dart of the current turn, whether it didn't count (it hit the target exactly without
-     * the double that double-out needs), so the turn row can mark it. Empty in other modes and between turns.
-     */
-    val parcheesiNonCountingDarts: List<Boolean> by lazy {
-        val engine = engine ?: return@lazy emptyList()
-        val config = engine.config
-        val throws = engine.getCurrentTurnThrows()
-        if (config.gameMode != GameMode.PARCHEESI || throws.isEmpty()) return@lazy emptyList()
-        val playerId = engine.getCurrentPlayerId()
-        ParcheesiRules.nonCountingDarts(
-            startScore = engine.getPlayerScore(playerId),
-            darts = throws,
-            config = config,
-            doubledIn = ParcheesiRules.hasDoubledIn(engine.toGameSession().currentLeg.turns, playerId),
-        )
-    }
-
-    /** The last dart didn't count ([parcheesiNonCountingDarts]): the turn row says NO DOUBLE. */
-    val isLastDartNotCounted: Boolean
-        get() = parcheesiNonCountingDarts.lastOrNull() == true
-
-    val rouletteRoundNumber: Int
-        get() = (rouletteState?.currentRoundIndex ?: 0) + 1
-
-    val rouletteTotalRounds: Int?
-        get() = session?.config?.rouletteRounds
-
-    val rouletteTargetScore: Int?
-        get() = session?.config?.rouletteTargetScore
-
-    /** Whether the mode can have a checkout, so the screen reserves the checkout slot (Classic, Parcheesi, Practice). */
-    val hasCheckoutSlot: Boolean
-        get() = when (session?.config?.gameMode) {
-            GameMode.CLASSIC, GameMode.PARCHEESI, GameMode.CHECKOUT_PRACTICE -> true
-            GameMode.CRICKET, GameMode.ROULETTE, null -> false
-        }
-
-    // Lazy: recomposition reads it often, and the 3-dart search loops over every dart
-    val checkoutOptions: List<CheckoutPath>? by lazy {
-        // No checkout hints for Cricket or Roulette, nor once the turn has ended: after a bust or bounce the
-        // score is back at the turn start (or the bounced score), which this turn can no longer finish
-        if (!hasCheckoutSlot || isTurnEnded) return@lazy null
-
-        val doubleOut = session?.config?.doubleOut ?: true
-        // For Parcheesi, calculate remaining to target
-        val remaining = if (isCountUp) {
-            targetScore - currentPlayerScore
-        } else {
-            currentPlayerScore
-        }
-        // Up to 170 with double-out, up to 180 (and 1) without it; the calculator rejects the rest
-        if (remaining in 1..180) {
-            CheckoutCalculator.getCheckoutOptions(remaining, doubleOut, maxDarts = throwsRemaining)
-        } else {
-            null
-        }
-    }
-
-    /**
-     * The route the checkout slot shows: [checkoutOptions], or null when "Show Checkout Hints" is off. The slot
-     * itself stays reserved either way ([hasCheckoutSlot]), so turning hints off never moves the input.
-     */
-    fun visibleCheckoutOptions(showCheckoutHints: Boolean): List<CheckoutPath>? =
-        checkoutOptions.takeIf { showCheckoutHints }
-
-    /**
-     * Parcheesi only: up to two knockouts the current player can reach with the darts left (fewest darts, then the
-     * leader), from the running score. Empty in other modes, once the turn has ended, between turns, and under
-     * double-in until the player has doubled in.
-     */
-    // Lazy: recomposition reads it often, and the route search loops over every dart
-    val knockoutRoutes: List<KnockoutRoute> by lazy {
-        val config = session?.config
-        val playerId = currentPlayerId
-        if (config?.gameMode != GameMode.PARCHEESI || playerId == null || !canThrow) return@lazy emptyList()
-        // Under double-in nothing scores (or knocks anyone out) until the player hits a double, so no route would work
-        if (config.doubleIn && engine?.hasDoubledIn() != true) return@lazy emptyList()
-        KnockoutCalculator.getKnockoutOptions(
-            currentScore = currentPlayerScore,
-            targetScore = targetScore,
-            opponentScores = config.playerIds.filter { it != playerId }.map { it to getPlayerScore(it) },
-            dartsLeft = throwsRemaining,
-        )
-    }
-
-    /**
-     * What the checkout slot shows: the checkout route when hints are on and the turn can finish, otherwise (with
-     * "Show Knockout Hints" on) the Parcheesi knockouts, otherwise nothing. The slot stays reserved either way.
-     */
-    fun checkoutSlotHint(
-        showCheckoutHints: Boolean,
-        showKnockoutHints: Boolean,
-    ): CheckoutSlotHint? = visibleCheckoutOptions(showCheckoutHints)?.let { CheckoutSlotHint.Checkout(it) }
-        ?: knockoutRoutes.takeIf { showKnockoutHints && it.isNotEmpty() }?.let { CheckoutSlotHint.Knockout(it) }
-
-    fun getPlayerScore(playerId: Uuid): Int = engine?.getPlayerScore(playerId) ?: session?.config?.startingScore ?: 0
-
-    fun getLegsWon(playerId: Uuid): Int = engine?.getLegsWon(playerId) ?: 0
-
-    fun getPlayer(playerId: Uuid): Player? = players[playerId]
-
-    /**
-     * [playerId]'s "Last:" line. A Parcheesi bounce ends the turn on the dart, so the throwing player's card reads
-     * BOUNCE right away (like the turn total slot) instead of the previous turn until End Turn saves it (#38).
-     */
-    fun getLastTurn(playerId: Uuid): LastTurn = LastTurn.Bounce.takeIf { isBounced && playerId == currentPlayerId }
-        ?: session?.currentLeg?.let { leg ->
-            LastTurn.of(leg = leg, playerId = playerId, config = session.config)
-        }
-        ?: LastTurn.None
-}
 
 @OptIn(ExperimentalUuidApi::class)
 class ActiveGameScreenModel(
@@ -391,17 +47,10 @@ class ActiveGameScreenModel(
     private val saveMutex = Mutex()
     private var pendingSave: GameSession? = null
     private var lastSaveRequested: GameSession? = null
+    private var saveFailureCount = 0
 
-    // Achievements: the players' other games and what each had unlocked before this game (null until loaded; nothing
-    // celebrates before that), and what this game has already celebrated (kept after an undo, so a re-earned
-    // achievement doesn't celebrate twice)
-    private var achievementBaseline: AchievementBaseline? = null
-    private var celebrated: Map<Uuid, Set<Achievement>> = emptyMap()
-
-    private class AchievementBaseline(
-        val history: List<GameSession>,
-        val unlockedBeforeGame: Map<Uuid, Set<Achievement>>,
-    )
+    // Achievements: the baseline and what this game has already celebrated; the queue on screen stays in the state
+    private val achievements = GameAchievementTracker(gameRepository, computeDispatcher)
 
     init {
         log.d { "Created for session $sessionId" }
@@ -428,9 +77,45 @@ class ActiveGameScreenModel(
                 val allPlayers = playerRepository.getAllPlayers().first()
                 val playersMap = allPlayers.associateBy { it.id }
 
+                lastSaveRequested = session
+
+                // A game that is no longer in progress (the process died with the Game Over dialog up and the
+                // screen stack was restored) never comes back playable
+                when (session.status) {
+                    GameStatus.IN_PROGRESS -> {}
+
+                    GameStatus.COMPLETED -> {
+                        // The Game Over dialog again, over the final scores. No Undo: that needs the engine from
+                        // before the winning End Turn (pendingWinEngine), which is gone
+                        _state.update {
+                            it.copy(
+                                session = session,
+                                players = playersMap,
+                                engine = GameEngine.fromSession(session),
+                                isLoading = false,
+                                showGameCompleteDialog = true,
+                                lastTurnResult = session.winnerId?.let { winnerId -> TurnResult.MatchWon(winnerId) },
+                            )
+                        }
+                        return@launch
+                    }
+
+                    GameStatus.ABANDONED -> {
+                        // No engine: nothing to play, and the message replaces the game (and the scoreboard view)
+                        _state.update {
+                            it.copy(
+                                session = session,
+                                players = playersMap,
+                                isLoading = false,
+                                error = "This game was abandoned",
+                            )
+                        }
+                        return@launch
+                    }
+                }
+
                 // Create game engine
                 val engine = GameEngine.fromSession(session)
-                lastSaveRequested = session
 
                 _state.update {
                     it.copy(
@@ -446,72 +131,22 @@ class ActiveGameScreenModel(
                 loadAchievementBaseline(session)
             } catch (e: Exception) {
                 log.e(e) { "Error loading game" }
-                _state.update { it.copy(isLoading = false, error = e.message) }
+                _state.update { it.copy(isLoading = false, error = e.message ?: "Couldn't load the game") }
             }
         }
     }
 
-    /**
-     * Loads what each player had unlocked before this game. A resumed game's own achievements so far count as
-     * celebrated, so they don't show again on the next dart.
-     */
     private fun loadAchievementBaseline(session: GameSession) {
         screenModelScope.launch {
-            try {
-                val players = session.config.playerIds
-                val (baseline, alreadyEarned) = withContext(computeDispatcher) {
-                    val history = gameRepository.getAllGameSessions().first().filter { it.id != session.id }
-                    val unlocked = players.associateWith { AchievementEvaluator.unlocked(it, history) }
-                    val earned = players.associateWith { playerId ->
-                        AchievementEvaluator.newlyUnlocked(
-                            playerId = playerId,
-                            history = history,
-                            live = session,
-                            alreadyUnlocked = unlocked[playerId].orEmpty(),
-                        ).toSet()
-                    }
-                    AchievementBaseline(history, unlocked) to earned
-                }
-                achievementBaseline = baseline
-                celebrated = alreadyEarned
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Achievements are a bonus: a failure here must never stop the game
-                log.e(e) { "Error loading achievements" }
-            }
+            achievements.loadAchievementBaseline(session)
         }
     }
 
     /** Queues a celebration for every achievement [live] unlocks that hasn't been shown yet. */
     private fun celebrateNewAchievements(live: GameSession) {
-        val baseline = achievementBaseline ?: return
-        val unlocks = live.config.playerIds.flatMap { playerId ->
-            AchievementEvaluator.newlyUnlocked(
-                playerId = playerId,
-                history = baseline.history,
-                live = live,
-                alreadyUnlocked = baseline.unlockedBeforeGame[playerId].orEmpty() + celebrated[playerId].orEmpty(),
-            ).map { AchievementUnlock(playerId, it) }
-        }
+        val unlocks = achievements.newAchievements(live)
         if (unlocks.isEmpty()) return
-        celebrated = celebrated + unlocks.groupBy { it.playerId }.mapValues { (playerId, new) ->
-            celebrated[playerId].orEmpty() + new.map { it.achievement }
-        }
         _state.update { it.copy(celebrations = it.celebrations + unlocks) }
-    }
-
-    /** Everything the finished game [finished] unlocked, whether or not it was celebrated mid-game. */
-    private fun achievementsOfGame(finished: GameSession): List<AchievementUnlock> {
-        val baseline = achievementBaseline ?: return emptyList()
-        return finished.config.playerIds.flatMap { playerId ->
-            AchievementEvaluator.newlyUnlocked(
-                playerId = playerId,
-                history = baseline.history,
-                live = finished,
-                alreadyUnlocked = baseline.unlockedBeforeGame[playerId].orEmpty(),
-            ).map { AchievementUnlock(playerId, it) }
-        }
     }
 
     /**
@@ -519,17 +154,7 @@ class ActiveGameScreenModel(
      * something just taken back. They stay celebrated, as an achievement shows at most once per game.
      */
     private fun dropRevokedCelebrations(live: GameSession) {
-        val baseline = achievementBaseline ?: return
-        val queued = _state.value.celebrations
-        if (queued.isEmpty()) return
-        val stillEarned = queued.map { it.playerId }.distinct().associateWith { playerId ->
-            AchievementEvaluator.newlyUnlocked(
-                playerId = playerId,
-                history = baseline.history,
-                live = live,
-                alreadyUnlocked = baseline.unlockedBeforeGame[playerId].orEmpty(),
-            ).toSet()
-        }
+        val stillEarned = achievements.stillEarned(queued = _state.value.celebrations, live = live) ?: return
         _state.update { state ->
             state.copy(
                 celebrations = state.celebrations.filter {
@@ -537,19 +162,6 @@ class ActiveGameScreenModel(
                 },
             )
         }
-    }
-
-    /** [engine]'s session with the turn in progress appended, for evaluating achievements (never saved). */
-    private fun liveSession(engine: GameEngine, isBust: Boolean = false): GameSession {
-        val playerId = engine.getCurrentPlayerId()
-        return AchievementEvaluator.withTurnInProgress(
-            session = engine.toGameSession(),
-            playerId = playerId,
-            throws = engine.getCurrentTurnThrows(),
-            scoreBeforeTurn = engine.getPlayerScore(playerId),
-            scoreAfterTurn = engine.getCurrentPlayerScore(),
-            isBust = isBust,
-        )
     }
 
     /** The celebration on screen has had its time (or was tapped away): show the next one. */
@@ -595,6 +207,8 @@ class ActiveGameScreenModel(
         val engine = _state.value.engine ?: return
 
         val (newEngine, result) = engine.addThrow(segment, multiplier)
+        // The engine refused the dart: keep the state (and the last dart's result) as it is
+        if (result is ThrowResult.Rejected) return
 
         // Check for knockout in throw result (Parcheesi mode)
         val knockedOutIds = if (result is ThrowResult.SuccessWithKnockout) {
@@ -614,7 +228,7 @@ class ActiveGameScreenModel(
             )
         }
 
-        celebrateNewAchievements(liveSession(newEngine, isBust = result is ThrowResult.Bust))
+        celebrateNewAchievements(achievements.liveSession(newEngine, isBust = result is ThrowResult.Bust))
 
         // Auto-end turn on checkout (leg won) or Cricket win
         when (result) {
@@ -685,7 +299,9 @@ class ActiveGameScreenModel(
                 gameAchievements = emptyList(),
             )
         }
-        dropRevokedCelebrations(liveSession(newEngine, isBust = rewind.lastThrowResult is ThrowResult.Bust))
+        dropRevokedCelebrations(
+            achievements.liveSession(newEngine, isBust = rewind.lastThrowResult is ThrowResult.Bust),
+        )
         // In-progress darts are never saved: persist the state at the start of the reopened turn
         val turnStart = TurnRewind.turnStartSession(newEngine.toGameSession())
         if (turnStart != lastSaveRequested) saveGame(turnStart)
@@ -696,6 +312,7 @@ class ActiveGameScreenModel(
         val engine = _state.value.engine ?: return
 
         val (newEngine, result) = engine.endTurn()
+        if (result is TurnResult.Rejected) return
 
         val isWin = result is TurnResult.LegWon || result is TurnResult.MatchWon
 
@@ -727,7 +344,7 @@ class ActiveGameScreenModel(
         val endedSession = newEngine.toGameSession()
         celebrateNewAchievements(endedSession)
         if (result is TurnResult.MatchWon) {
-            _state.update { it.copy(gameAchievements = achievementsOfGame(endedSession)) }
+            _state.update { it.copy(gameAchievements = achievements.achievementsOfGame(endedSession)) }
         }
 
         // Save game state
@@ -747,16 +364,30 @@ class ActiveGameScreenModel(
                 val toSave = pendingSave ?: return@withLock
                 pendingSave = null
                 try {
-                    _state.update { it.copy(isSaving = true) }
                     gameRepository.updateGameSession(toSave)
-                    _state.update { it.copy(isSaving = false) }
+                    // Each save holds the whole game, so this one also stored what a failed one before it didn't
+                    _state.update { if (it.saveFailure == null) it else it.copy(saveFailure = null) }
                     log.d { "Saved game session: ${toSave.id}" }
                 } catch (e: Exception) {
+                    // Not the full-screen error: the game is only in the engine now, so it has to stay playable
                     log.e(e) { "Error saving game" }
-                    _state.update { it.copy(isSaving = false, error = e.message) }
+                    // A fixed text: the exception's own message (SQLite's, or none at all) is no use to a player
+                    val failure = SaveFailure(++saveFailureCount, "Couldn't save the game")
+                    _state.update { it.copy(saveFailure = failure) }
                 }
             }
         }
+    }
+
+    /** Retry on the failed-save message: saves the latest session again. */
+    fun retrySave() {
+        if (_state.value.saveFailure == null) return
+        lastSaveRequested?.let(::saveGame)
+    }
+
+    /** The failed-save message was closed without Retry; the next turn's save stores everything anyway. */
+    fun dismissSaveFailure() {
+        _state.update { it.copy(saveFailure = null) }
     }
 
     /**

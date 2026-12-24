@@ -27,7 +27,3 @@ UPDATE Player SET name = ?, nickname = ?, avatarColor = ? WHERE id = ?;
 -- Delete a player
 delete:
 DELETE FROM Player WHERE id = ?;
-
--- Count all players
-countAll:
-SELECT COUNT(*) FROM Player;

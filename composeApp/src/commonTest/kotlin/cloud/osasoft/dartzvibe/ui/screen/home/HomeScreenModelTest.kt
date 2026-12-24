@@ -372,6 +372,34 @@ class HomeScreenModelTest : FreeSpec({
         }
     }
 
+    "Narrow queries" - {
+        "Should count completed games and find the game in progress without reading the whole history" {
+            runTest {
+                // GIVEN a player with two finished games and one in progress
+                val playerRepo = FakePlayerRepository()
+                val gameRepo = FakeGameRepository()
+                val alice = makePlayer("Alice")
+                playerRepo.insertPlayer(alice)
+                repeat(2) { gameRepo.insertSession(makeCompletedSession(listOf(alice.id))) }
+                val inProgress = makeInProgressSession(listOf(alice.id))
+                gameRepo.insertSession(inProgress)
+
+                // WHEN Home loads and a game is saved while it stays subscribed
+                val screenModel = HomeScreenModel(playerRepo, gameRepo)
+                advanceUntilIdle()
+                gameRepo.updateGameSession(inProgress.copy(status = GameStatus.COMPLETED))
+                advanceUntilIdle()
+
+                // THEN it shows the new count and no game to resume
+                val state = screenModel.state.value
+                state.completedGameCount shouldBe 3
+                state.inProgressGame shouldBe null
+                // AND it never decoded every saved game to get there
+                gameRepo.allGameSessionsCollections shouldBe 0
+            }
+        }
+    }
+
     "In-progress game state" - {
         "Should expose inProgressGame as null when no game is in progress" {
             runTest {

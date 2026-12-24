@@ -45,6 +45,13 @@ sealed class ThrowResult {
         val pointsScored: Int,
         val newTotalScore: Int,
     ) : ThrowResult()
+
+    /**
+     * The engine refused the dart and nothing changed: the turn already ended (bust, bounce, three darts) or won,
+     * the game is no longer in progress or has no round left (Checkout Practice without targets), or the dart
+     * doesn't exist on the board (triple bull).
+     */
+    data object Rejected : ThrowResult()
 }
 
 /**
@@ -57,6 +64,12 @@ sealed class TurnResult {
     data class LegWon(val winnerId: Uuid, val matchContinues: Boolean) : TurnResult()
 
     data class MatchWon(val winnerId: Uuid) : TurnResult()
+
+    /**
+     * The engine refused to end the turn and nothing changed: the game is no longer in progress, or has no round
+     * left (Checkout Practice without targets).
+     */
+    data object Rejected : TurnResult()
 }
 
 /**
@@ -71,6 +84,9 @@ class GameEngine private constructor(
 ) {
 
     companion object {
+        private const val MAX_DARTS_PER_TURN = 3
+        private const val BULL = 25
+
         fun fromSession(session: GameSession): GameEngine {
             val engine = when (session.config.gameMode) {
                 GameMode.CLASSIC -> ClassicModeEngine(session)
@@ -124,10 +140,20 @@ class GameEngine private constructor(
 
     fun isTurnEnded(): Boolean = modeEngine.isTurnEnded()
 
+    /**
+     * Adds a dart to the current turn. Refused with [ThrowResult.Rejected] (nothing changes) when the game is not
+     * in progress, the turn has ended (bust, bounce, three darts) or already won, or the dart is a triple bull; a
+     * mode can refuse too (Checkout Practice with no round left). The engine enforces this itself, so no caller can
+     * turn a winning turn into a bust or add to a finished game.
+     */
     fun addThrow(segment: Int, multiplier: Multiplier): Pair<GameEngine, ThrowResult> {
-        if (modeEngine.isTurnEnded() || modeEngine.currentTurnThrows.size >= 3) {
-            return this to ThrowResult.Bust("Turn already ended")
-        }
+        val isRefused = status != GameStatus.IN_PROGRESS ||
+            modeEngine.isTurnEnded() ||
+            modeEngine.isWinPending() ||
+            modeEngine.currentTurnThrows.size >= MAX_DARTS_PER_TURN ||
+            // Only this one: other odd segments must still replay (old saves may hold 50 for the bullseye)
+            (segment == BULL && multiplier == Multiplier.TRIPLE)
+        if (isRefused) return this to ThrowResult.Rejected
 
         if (config.doubleIn && !hasDoubledIn() && multiplier != Multiplier.DOUBLE) {
             val throwObj = Throw(segment, multiplier)
@@ -140,7 +166,9 @@ class GameEngine private constructor(
         return GameEngine(newModeEngine) to result
     }
 
+    /** Ends the current turn. Refused with [TurnResult.Rejected] (nothing changes) when the game is not in progress. */
     fun endTurn(): Pair<GameEngine, TurnResult> {
+        if (status != GameStatus.IN_PROGRESS) return this to TurnResult.Rejected
         val (newModeEngine, result) = modeEngine.endTurn()
         return GameEngine(newModeEngine) to result
     }

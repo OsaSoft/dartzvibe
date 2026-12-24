@@ -3,7 +3,6 @@ package cloud.osasoft.dartzvibe.ui.screen.home
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cloud.osasoft.dartzvibe.data.model.GameSession
-import cloud.osasoft.dartzvibe.data.model.GameStatus
 import cloud.osasoft.dartzvibe.data.model.Player
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
@@ -73,16 +72,18 @@ class HomeScreenModel(
     private fun loadData() {
         combine(
             playerRepository.getAllPlayers(),
-            gameRepository.getAllGameSessions(),
-        ) { players, games ->
-            val inProgressGame = games.find { it.status == GameStatus.IN_PROGRESS }
+            // Narrow queries: Home stays subscribed under the game screen, so collecting every game here would decode
+            // the whole history on each save
+            gameRepository.getCompletedGameCount(),
+            gameRepository.getInProgressGame(),
+        ) { players, completedGameCount, inProgressGame ->
             val inProgressPlayers = inProgressGame?.config?.playerIds?.mapNotNull { playerId ->
                 players.find { it.id == playerId }
             } ?: emptyList()
 
             HomeScreenState(
                 playerCount = players.size,
-                completedGameCount = games.count { it.status == GameStatus.COMPLETED },
+                completedGameCount = completedGameCount,
                 inProgressGame = inProgressGame,
                 inProgressGamePlayers = inProgressPlayers,
                 isLoading = false,

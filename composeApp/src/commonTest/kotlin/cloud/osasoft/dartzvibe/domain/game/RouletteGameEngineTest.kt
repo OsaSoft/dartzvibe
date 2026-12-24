@@ -7,8 +7,12 @@ import cloud.osasoft.dartzvibe.data.model.GameStatus
 import cloud.osasoft.dartzvibe.data.model.GameType
 import cloud.osasoft.dartzvibe.data.model.Leg
 import cloud.osasoft.dartzvibe.data.model.Multiplier
+import cloud.osasoft.dartzvibe.data.model.RouletteState
+import cloud.osasoft.dartzvibe.data.model.Throw
+import cloud.osasoft.dartzvibe.data.model.Turn
 import cloud.osasoft.dartzvibe.util.currentTimeMillis
 import io.kotest.core.spec.style.FreeSpec
+import io.kotest.datatest.withData
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -399,6 +403,128 @@ class RouletteGameEngineTest : FreeSpec({
             result.shouldBeInstanceOf<TurnResult.MatchWon>()
             (result as TurnResult.MatchWon).winnerId shouldBe player1
             e4.toGameSession().status shouldBe GameStatus.COMPLETED
+        }
+    }
+
+    "Old saves without a round count or target score" - {
+        fun t(segment: Int, multiplier: Multiplier = Multiplier.SINGLE) = Throw(segment, multiplier)
+
+        fun engine(
+            gameType: GameType,
+            rounds: Int?,
+            targetScore: Int?,
+            legs: List<Leg> = listOf(Leg()),
+        ): GameEngine = GameEngine.fromSession(
+            GameSession(
+                id = sessionId,
+                config = GameConfig(
+                    gameType = gameType,
+                    gameMode = GameMode.ROULETTE,
+                    doubleOut = false,
+                    playerIds = listOf(player1, player2),
+                    rouletteTargetSegments = listOf(20),
+                    rouletteRounds = rounds,
+                    rouletteTargetScore = targetScore,
+                ),
+                legs = legs,
+                startedAt = 0L,
+            ),
+        )
+
+        // Plays [rounds] rounds: P1 throws [p1Dart], P2 misses. Returns the engine and the last End Turn result
+        fun GameEngine.playRounds(rounds: Int, p1Dart: Throw): Pair<GameEngine, TurnResult?> =
+            (1..rounds * 2).fold(this to null as TurnResult?) { (engine, _), turn ->
+                val dart = if (turn % 2 == 1) p1Dart else t(0)
+                engine.addThrow(dart.segment, dart.multiplier).first.endTurn()
+            }
+
+        "Should end a Rounds game after the default 10 rounds" - {
+            withData(nameFn = { "rouletteRounds = $it" }, null, 0, -1) { rounds: Int? ->
+                // GIVEN a Rounds game whose round count is missing
+                val start = engine(GameType.ROULETTE_ROUNDS, rounds = rounds, targetScore = null)
+
+                // WHEN nine rounds are played with P1 ahead
+                val (afterNine, ninth) = start.playRounds(9, t(20))
+
+                // THEN the game goes on
+                ninth.shouldBeInstanceOf<TurnResult.NextPlayer>()
+                afterNine.toGameSession().status shouldBe GameStatus.IN_PROGRESS
+
+                // WHEN the tenth round ends
+                val (afterTen, tenth) = afterNine.playRounds(1, t(20))
+
+                // THEN P1 wins
+                tenth shouldBe TurnResult.MatchWon(player1)
+                afterTen.toGameSession().status shouldBe GameStatus.COMPLETED
+            }
+        }
+
+        "Should end a Score game at the default 30 points" - {
+            withData(nameFn = { "rouletteTargetScore = $it" }, null, 0, -1) { targetScore: Int? ->
+                // GIVEN a Score game whose target is missing
+                val start = engine(GameType.ROULETTE_SCORE, rounds = null, targetScore = targetScore)
+
+                // WHEN P1 scores 3 a round for nine rounds (27)
+                val (afterNine, ninth) = start.playRounds(9, t(20, Multiplier.TRIPLE))
+
+                // THEN the game goes on
+                ninth.shouldBeInstanceOf<TurnResult.NextPlayer>()
+
+                // WHEN the tenth round takes P1 to 30
+                val (_, tenth) = afterNine.playRounds(1, t(20, Multiplier.TRIPLE))
+
+                // THEN P1 wins
+                tenth shouldBe TurnResult.MatchWon(player1)
+            }
+        }
+
+        "Should finish an old save already past the default at its next round end, with Undo off" {
+            // GIVEN a stored Rounds game without a round count that is 11 rounds in, P1 leading 11:0
+            val turns = (0 until 11).flatMap { round ->
+                listOf(
+                    Turn(player1, listOf(t(20)), scoreBeforeTurn = round, scoreAfterTurn = round + 1),
+                    Turn(player2, listOf(t(0)), scoreBeforeTurn = 0, scoreAfterTurn = 0),
+                )
+            }
+            val loaded = engine(
+                gameType = GameType.ROULETTE_ROUNDS,
+                rounds = null,
+                targetScore = null,
+                legs = listOf(Leg(turns = turns, rouletteState = RouletteState(currentRoundIndex = 11))),
+            )
+
+            // THEN it loads as saved and takes darts
+            loaded.getPlayerScore(player1) shouldBe 11
+            loaded.toGameSession().status shouldBe GameStatus.IN_PROGRESS
+            // AND Undo into the stored turns is off: they replay to a game that ended after round 10
+            TurnRewind.canUndo(loaded) shouldBe false
+
+            // WHEN round 12 is played
+            val (_, result) = loaded.playRounds(1, t(20))
+
+            // THEN the game ends
+            result shouldBe TurnResult.MatchWon(player1)
+        }
+
+        "Should not undo into a game that today's rules had already finished" {
+            // GIVEN a stored Rounds game without a round count: 10 rounds with P1 leading, then a turn with no darts
+            val turns = (0 until 10).flatMap { round ->
+                listOf(
+                    Turn(player1, listOf(t(20)), scoreBeforeTurn = round, scoreAfterTurn = round + 1),
+                    Turn(player2, listOf(t(0)), scoreBeforeTurn = 0, scoreAfterTurn = 0),
+                )
+            } + Turn(player1, emptyList(), scoreBeforeTurn = 10, scoreAfterTurn = 10)
+            val loaded = engine(
+                gameType = GameType.ROULETTE_ROUNDS,
+                rounds = null,
+                targetScore = null,
+                legs = listOf(Leg(turns = turns, rouletteState = RouletteState(currentRoundIndex = 10))),
+            )
+
+            // WHEN Undo is checked
+            // THEN it is off: the kept turns replay to a finished game, which is no place to reopen a turn
+            TurnRewind.rewindTurn(loaded.toGameSession(), crossLegBoundary = false) shouldBe null
+            TurnRewind.canUndo(loaded) shouldBe false
         }
     }
 })

@@ -1,6 +1,5 @@
 package cloud.osasoft.dartzvibe.ui.screen.players
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,10 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -22,7 +19,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,8 +33,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +50,8 @@ import cloud.osasoft.dartzvibe.data.model.Player
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
 import cloud.osasoft.dartzvibe.domain.achievements.AchievementStatus
+import cloud.osasoft.dartzvibe.ui.components.LoadingOrError
+import cloud.osasoft.dartzvibe.ui.components.PlayerAvatar
 import cloud.osasoft.dartzvibe.ui.screen.achievements.AchievementMedal
 import cloud.osasoft.dartzvibe.ui.screen.achievements.AchievementProgressBar
 import cloud.osasoft.dartzvibe.ui.screen.achievements.AchievementsScreen
@@ -65,7 +61,6 @@ import cloud.osasoft.dartzvibe.ui.screen.statistics.SectionTitle
 import cloud.osasoft.dartzvibe.ui.screen.statistics.StatCard
 import cloud.osasoft.dartzvibe.ui.screen.statistics.StatRow
 import cloud.osasoft.dartzvibe.ui.screen.statistics.StatisticsScreen
-import cloud.osasoft.dartzvibe.ui.theme.AvatarColors
 import cloud.osasoft.dartzvibe.util.formatDate
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -164,28 +159,22 @@ fun PlayerProfileContent(
                 .padding(padding),
         ) {
             val player = state.player
-            when {
-                state.isLoading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+            LoadingOrError(isLoading = state.isLoading, error = state.error) {
+                when {
+                    player == null -> Text(
+                        text = "Player not found",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
 
-                state.error != null -> Text(
-                    text = "Error: ${state.error}",
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-
-                player == null -> Text(
-                    text = "Player not found",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-
-                else -> ProfileBody(
-                    player = player,
-                    state = state,
-                    onOpenAchievements = onOpenAchievements,
-                    onOpenStatistics = onOpenStatistics,
-                )
+                    else -> ProfileBody(
+                        player = player,
+                        state = state,
+                        onOpenAchievements = onOpenAchievements,
+                        onOpenStatistics = onOpenStatistics,
+                    )
+                }
             }
         }
     }
@@ -239,20 +228,12 @@ private fun ProfileBody(
 @Composable
 private fun ProfileHeader(player: Player) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(AvatarColors.getColor(player.avatarColor)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = player.name.first().uppercase(),
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+        PlayerAvatar(
+            name = player.name,
+            avatarColor = player.avatarColor,
+            size = 64.dp,
+            textStyle = MaterialTheme.typography.headlineMedium,
+        )
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,13 +25,11 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +46,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -72,6 +66,9 @@ import cloud.osasoft.dartzvibe.data.model.Player
 import cloud.osasoft.dartzvibe.data.model.PlayerStatistics
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
+import cloud.osasoft.dartzvibe.ui.components.GameModeChips
+import cloud.osasoft.dartzvibe.ui.components.LoadingOrError
+import cloud.osasoft.dartzvibe.ui.components.PlayerAvatar
 import cloud.osasoft.dartzvibe.ui.screen.popFrom
 import cloud.osasoft.dartzvibe.util.formatDate
 import kotlin.uuid.ExperimentalUuidApi
@@ -111,7 +108,7 @@ fun Screen.rememberHeadToHeadScreenModel(
 }
 
 @Suppress("ktlint:standard:function-naming")
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalUuidApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class)
 @Composable
 fun HeadToHeadContent(
     state: HeadToHeadScreenState,
@@ -142,82 +139,66 @@ fun HeadToHeadContent(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            when {
-                state.isLoading -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                }
-
-                state.error != null -> {
-                    Text(
-                        text = "Error: ${state.error}",
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
-
-                state.players.size < 2 -> {
-                    Text(
-                        text = "Need at least 2 players for head-to-head comparison",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(32.dp),
-                    )
-                }
-
-                else -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        // Player selection row
-                        PlayerSelectionRow(
-                            players = state.players,
-                            selectedPlayer1 = state.selectedPlayer1,
-                            selectedPlayer2 = state.selectedPlayer2,
-                            onSelectPlayer1 = onSelectPlayer1,
-                            onSelectPlayer2 = onSelectPlayer2,
-                            onSwapPlayers = onSwapPlayers,
+            LoadingOrError(isLoading = state.isLoading, error = state.error) {
+                when {
+                    state.players.size < 2 -> {
+                        Text(
+                            text = "Need at least 2 players for head-to-head comparison",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(32.dp),
                         )
+                    }
 
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Mode selector (solo modes excluded — no two-player comparison)
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    else -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp)
+                                .verticalScroll(rememberScrollState()),
                         ) {
-                            H2H_MODES.forEach { mode ->
-                                FilterChip(
-                                    selected = state.selectedMode == mode,
-                                    onClick = { onSelectMode(mode) },
-                                    label = { Text(mode.displayName) },
-                                )
-                            }
-                        }
+                            // Player selection row
+                            PlayerSelectionRow(
+                                players = state.players,
+                                selectedPlayer1 = state.selectedPlayer1,
+                                selectedPlayer2 = state.selectedPlayer2,
+                                onSelectPlayer1 = onSelectPlayer1,
+                                onSelectPlayer2 = onSelectPlayer2,
+                                onSwapPlayers = onSwapPlayers,
+                            )
 
-                        Spacer(modifier = Modifier.height(24.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
 
-                        // Statistics content
-                        val stats = state.statistics
-                        if (stats != null && state.selectedPlayer1 != null && state.selectedPlayer2 != null) {
-                            if (stats.gamesPlayed == 0) {
-                                Text(
-                                    text = "No shared ${state.selectedMode.displayName} games",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                                )
-                            } else {
-                                H2HStatisticsContent(
-                                    stats = stats,
-                                    player1 = state.selectedPlayer1,
-                                    player2 = state.selectedPlayer2,
-                                )
+                            // Mode selector (solo modes excluded — no two-player comparison)
+                            GameModeChips(
+                                selectedMode = state.selectedMode,
+                                onSelectMode = onSelectMode,
+                                modifier = Modifier.fillMaxWidth(),
+                                modes = H2H_MODES,
+                            )
+
+                            Spacer(modifier = Modifier.height(24.dp))
+
+                            // Statistics content
+                            val stats = state.statistics
+                            if (stats != null && state.selectedPlayer1 != null && state.selectedPlayer2 != null) {
+                                if (stats.gamesPlayed == 0) {
+                                    Text(
+                                        text = "No shared ${state.selectedMode.displayName} games",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                                    )
+                                } else {
+                                    H2HStatisticsContent(
+                                        stats = stats,
+                                        player1 = state.selectedPlayer1,
+                                        player2 = state.selectedPlayer2,
+                                    )
+                                }
                             }
                         }
                     }
@@ -387,7 +368,12 @@ private fun WinLossRecordCard(
             ) {
                 // Player 1 side
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    PlayerAvatar(name = player1.name)
+                    PlayerAvatar(
+                        name = player1.name,
+                        avatarColor = null,
+                        size = 40.dp,
+                        textStyle = MaterialTheme.typography.titleMedium,
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = player1.name,
@@ -437,7 +423,12 @@ private fun WinLossRecordCard(
 
                 // Player 2 side
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    PlayerAvatar(name = player2.name)
+                    PlayerAvatar(
+                        name = player2.name,
+                        avatarColor = null,
+                        size = 40.dp,
+                        textStyle = MaterialTheme.typography.titleMedium,
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = player2.name,
@@ -465,25 +456,6 @@ private fun WinLossRecordCard(
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
             )
         }
-    }
-}
-
-@Suppress("ktlint:standard:function-naming")
-@Composable
-private fun PlayerAvatar(name: String) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = name.take(1).uppercase(),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onPrimary,
-            fontWeight = FontWeight.Bold,
-        )
     }
 }
 
@@ -585,57 +557,87 @@ private fun comparisonRows(
             p2.legWinRate,
         )
 
-    // A couple of mode-specific extras when both players are in the same mode.
-    if (m1 is ModeStatistics.Classic && m2 is ModeStatistics.Classic) {
-        rows += CompRow(
-            "Best Checkout",
-            m1.bestCheckout?.value?.toString() ?: "-",
-            m2.bestCheckout?.value?.toString() ?: "-",
-            FixedDecimal.fromInt(m1.bestCheckout?.value ?: 0),
-            FixedDecimal.fromInt(m2.bestCheckout?.value ?: 0),
-        )
-        rows +=
+    rows += modeComparisonRows(m1, m2)
+    return rows
+}
+
+/**
+ * The mode's own extra rows, when both players' statistics are of the same mode. Exhaustive over [ModeStatistics], so
+ * a new mode has to say which rows it compares.
+ */
+private fun modeComparisonRows(
+    m1: ModeStatistics?,
+    m2: ModeStatistics?,
+): List<CompRow> = when (m1) {
+    is ModeStatistics.Classic -> if (m2 is ModeStatistics.Classic) {
+        listOf(
+            CompRow(
+                "Best Checkout",
+                m1.bestCheckout?.value?.toString() ?: "-",
+                m2.bestCheckout?.value?.toString() ?: "-",
+                FixedDecimal.fromInt(m1.bestCheckout?.value ?: 0),
+                FixedDecimal.fromInt(m2.bestCheckout?.value ?: 0),
+            ),
             CompRow(
                 "180s",
                 m1.count180s.toString(),
                 m2.count180s.toString(),
                 FixedDecimal.fromInt(m1.count180s),
                 FixedDecimal.fromInt(m2.count180s),
-            )
+            ),
+        )
+    } else {
+        emptyList()
     }
-    if (m1 is ModeStatistics.Parcheesi && m2 is ModeStatistics.Parcheesi) {
-        rows +=
+
+    is ModeStatistics.Parcheesi -> if (m2 is ModeStatistics.Parcheesi) {
+        listOf(
             CompRow(
                 "Knockouts Dealt",
                 m1.knockoutsDealt.toString(),
                 m2.knockoutsDealt.toString(),
                 FixedDecimal.fromInt(m1.knockoutsDealt),
                 FixedDecimal.fromInt(m2.knockoutsDealt),
-            )
+            ),
+        )
+    } else {
+        emptyList()
     }
-    if (m1 is ModeStatistics.Cricket && m2 is ModeStatistics.Cricket) {
-        rows +=
+
+    is ModeStatistics.Cricket -> if (m2 is ModeStatistics.Cricket) {
+        listOf(
             CompRow(
                 "Close Rate",
                 "${m1.closeRate.format(1)}%",
                 "${m2.closeRate.format(1)}%",
                 m1.closeRate,
                 m2.closeRate,
-            )
-        rows += CompRow("Hit Rate", "${m1.hitRate.format(1)}%", "${m2.hitRate.format(1)}%", m1.hitRate, m2.hitRate)
+            ),
+            CompRow("Hit Rate", "${m1.hitRate.format(1)}%", "${m2.hitRate.format(1)}%", m1.hitRate, m2.hitRate),
+        )
+    } else {
+        emptyList()
     }
-    if (m1 is ModeStatistics.Roulette && m2 is ModeStatistics.Roulette) {
-        rows += CompRow("Hit Rate", "${m1.hitRate.format(1)}%", "${m2.hitRate.format(1)}%", m1.hitRate, m2.hitRate)
-        rows +=
+
+    is ModeStatistics.Roulette -> if (m2 is ModeStatistics.Roulette) {
+        listOf(
+            CompRow("Hit Rate", "${m1.hitRate.format(1)}%", "${m2.hitRate.format(1)}%", m1.hitRate, m2.hitRate),
             CompRow(
                 "Best Round",
                 m1.bestRoundScore.toString(),
                 m2.bestRoundScore.toString(),
                 FixedDecimal.fromInt(m1.bestRoundScore),
                 FixedDecimal.fromInt(m2.bestRoundScore),
-            )
+            ),
+        )
+    } else {
+        emptyList()
     }
-    return rows
+
+    // A solo mode: Head-to-Head doesn't offer it (H2H_MODES)
+    is ModeStatistics.CheckoutPractice -> emptyList()
+
+    null -> emptyList()
 }
 
 @Suppress("ktlint:standard:function-naming")

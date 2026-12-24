@@ -52,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -68,9 +67,9 @@ import cloud.osasoft.dartzvibe.data.model.GameType
 import cloud.osasoft.dartzvibe.data.model.Player
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
+import cloud.osasoft.dartzvibe.ui.components.PlayerAvatar
 import cloud.osasoft.dartzvibe.ui.screen.popFrom
 import cloud.osasoft.dartzvibe.ui.screen.replaceFrom
-import cloud.osasoft.dartzvibe.ui.theme.AvatarColors
 import cloud.osasoft.dartzvibe.ui.theme.brandColors
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -175,10 +174,13 @@ fun NewGameContent(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                // The one per-mode lookup: the mode's description and which options it has
+                val modeUi = newGameModeUi(state.gameMode)
+
                 // Game Mode Selection
                 GameModeSection(
                     selectedMode = state.gameMode,
-                    targetScore = state.gameType.startingScore,
+                    modeDescription = modeUi.description(state.gameType.startingScore),
                     onModeChange = onGameModeChange,
                 )
 
@@ -195,16 +197,12 @@ fun NewGameContent(
                     doubleOut = state.doubleOut,
                     legsToWin = state.legsToWin,
                     legsOptions = state.legsOptions,
-                    showDoubleOptions = state.gameMode !in listOf(
-                        GameMode.CRICKET,
-                        GameMode.CHECKOUT_PRACTICE,
-                        GameMode.ROULETTE,
-                    ),
-                    showLegsOption = !state.isCheckoutPractice && !state.isRoulette,
-                    isCheckoutPractice = state.isCheckoutPractice,
+                    showDoubleOptions = modeUi.showsDoubleOptions,
+                    showLegsOption = modeUi.showsLegsOption,
+                    showCheckoutRounds = modeUi.showsCheckoutRounds,
                     checkoutPracticeRounds = state.checkoutPracticeRounds,
                     roundsOptions = state.roundsOptions,
-                    isRoulette = state.isRoulette,
+                    showRouletteGoal = modeUi.showsRouletteGoal,
                     rouletteRounds = state.rouletteRounds,
                     rouletteRoundsOptions = state.rouletteRoundsOptions,
                     rouletteTargetScore = state.rouletteTargetScore,
@@ -324,7 +322,7 @@ fun GameTypeSection(
 @Composable
 fun GameModeSection(
     selectedMode: GameMode,
-    targetScore: Int,
+    modeDescription: String,
     onModeChange: (GameMode) -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -363,21 +361,6 @@ fun GameModeSection(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            val modeDescription = when (selectedMode) {
-                GameMode.CLASSIC -> "Count down from $targetScore to 0"
-
-                GameMode.PARCHEESI ->
-                    "Count up to $targetScore. Match another player's score to knock them back to 0!"
-
-                GameMode.CRICKET ->
-                    "Close segments and score points on closed numbers!"
-
-                GameMode.CHECKOUT_PRACTICE ->
-                    "Practice finishing! Random checkout targets with 3 darts per round."
-
-                GameMode.ROULETTE ->
-                    "Random target each round! Score points by hitting the target segment."
-            }
             Text(
                 text = modeDescription,
                 style = MaterialTheme.typography.bodySmall,
@@ -395,11 +378,11 @@ fun GameOptionsSection(
     legsToWin: Int,
     legsOptions: List<Int>,
     showDoubleOptions: Boolean,
-    showLegsOption: Boolean = true,
-    isCheckoutPractice: Boolean = false,
+    showLegsOption: Boolean,
+    showCheckoutRounds: Boolean,
     checkoutPracticeRounds: Int = 10,
     roundsOptions: List<Int> = emptyList(),
-    isRoulette: Boolean = false,
+    showRouletteGoal: Boolean,
     rouletteRounds: Int = 10,
     rouletteRoundsOptions: List<Int> = emptyList(),
     rouletteTargetScore: Int = 30,
@@ -461,7 +444,7 @@ fun GameOptionsSection(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            if (isCheckoutPractice) {
+            if (showCheckoutRounds) {
                 // Rounds
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -484,7 +467,7 @@ fun GameOptionsSection(
                 }
             }
 
-            if (isRoulette) {
+            if (showRouletteGoal) {
                 when (rouletteGameType) {
                     GameType.ROULETTE_ROUNDS -> {
                         Row(
@@ -762,20 +745,12 @@ fun SelectedPlayerRow(
             Spacer(modifier = Modifier.width(8.dp))
 
             // Player avatar
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(AvatarColors.getColor(player.avatarColor)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = player.name.first().uppercase(),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            PlayerAvatar(
+                name = player.name,
+                avatarColor = player.avatarColor,
+                size = 36.dp,
+                textStyle = MaterialTheme.typography.titleSmall,
+            )
 
             Spacer(modifier = Modifier.width(8.dp))
 
@@ -830,20 +805,12 @@ fun AvailablePlayerRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Player avatar
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(AvatarColors.getColor(player.avatarColor)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = player.name.first().uppercase(),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            PlayerAvatar(
+                name = player.name,
+                avatarColor = player.avatarColor,
+                size = 36.dp,
+                textStyle = MaterialTheme.typography.titleSmall,
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 

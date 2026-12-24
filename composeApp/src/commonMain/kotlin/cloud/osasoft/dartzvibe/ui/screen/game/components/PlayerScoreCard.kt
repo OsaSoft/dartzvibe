@@ -1,9 +1,7 @@
 package cloud.osasoft.dartzvibe.ui.screen.game.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,9 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -23,8 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -32,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import cloud.osasoft.dartzvibe.data.model.Player
 import cloud.osasoft.dartzvibe.domain.game.LastTurn
 import cloud.osasoft.dartzvibe.domain.game.label
-import cloud.osasoft.dartzvibe.ui.theme.AvatarColors
+import cloud.osasoft.dartzvibe.ui.components.PlayerAvatar
 import cloud.osasoft.dartzvibe.ui.theme.brandColors
 import cloud.osasoft.dartzvibe.ui.theme.currentPlayerCardColor
 
@@ -105,20 +99,12 @@ fun PlayerScoreCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(AvatarColors.getColor(player.avatarColor)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = player.name.first().uppercase(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                    PlayerAvatar(
+                        name = player.name,
+                        avatarColor = player.avatarColor,
+                        size = 24.dp,
+                        textStyle = MaterialTheme.typography.labelMedium,
+                    )
                     Spacer(modifier = Modifier.width(4.dp))
                     // A long name shrinks to fit the card before it's cut (4 players on a phone, issue #37)
                     PlayerNameText(
@@ -197,87 +183,6 @@ fun PlayerScoreCard(
                     softWrap = false,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-        }
-    }
-}
-
-@Suppress("ktlint:standard:function-naming")
-@Composable
-fun CompactPlayerScoreCard(
-    player: Player,
-    score: Int,
-    legsWon: Int,
-    isCurrentPlayer: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier
-            .then(
-                if (isCurrentPlayer) {
-                    Modifier.border(
-                        width = 2.dp,
-                        color = MaterialTheme.brandColors.highlight,
-                        shape = RoundedCornerShape(8.dp),
-                    )
-                } else {
-                    Modifier
-                },
-            ),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isCurrentPlayer) {
-                currentPlayerCardColor(MaterialTheme.colorScheme)
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            },
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // Player avatar
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(AvatarColors.getColor(player.avatarColor)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = player.name.first().uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            // Score
-            Text(
-                text = "$score",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = if (isCurrentPlayer) {
-                    MaterialTheme.brandColors.text
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-
-            // Legs indicator (dots)
-            if (legsWon > 0) {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    repeat(legsWon) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                    }
-                }
             }
         }
     }

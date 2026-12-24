@@ -25,6 +25,8 @@ internal data class ClassicModeEngine(
 
     override fun isTurnEnded(): Boolean = isBusted
 
+    override fun isWinPending(): Boolean = pendingScore == 0 && !isBusted
+
     override fun addThrow(throwObj: Throw): Pair<ModeEngine, ThrowResult> {
         val currentScore = pendingScore ?: playerScore(currentPlayerId())
         val newScore = currentScore - throwObj.score

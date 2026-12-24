@@ -1,5 +1,6 @@
 package cloud.osasoft.dartzvibe.domain.game
 
+import cloud.osasoft.dartzvibe.data.model.CheckoutPracticeState
 import cloud.osasoft.dartzvibe.data.model.GameConfig
 import cloud.osasoft.dartzvibe.data.model.GameMode
 import cloud.osasoft.dartzvibe.data.model.GameSession
@@ -254,6 +255,35 @@ class CheckoutPracticeGameEngineTest : FreeSpec({
 
             // THEN should return null
             result shouldBe null
+        }
+    }
+
+    "A save without targets" - {
+        "Should have a target of 0 rather than throw" {
+            // GIVEN a practice state with no targets (malformed save)
+            val state = CheckoutPracticeState(targets = emptyList())
+
+            // WHEN its target is read
+            // THEN it is 0, and there is nothing left to play
+            state.currentTarget shouldBe 0
+            state.isComplete shouldBe true
+        }
+
+        "Should refuse darts and End Turn without crashing" {
+            // GIVEN a practice game with no targets
+            val engine = createEngine(targets = emptyList())
+            val stored = engine.toGameSession()
+            engine.getCurrentPlayerScore() shouldBe 0
+
+            // WHEN a dart is thrown and the turn ended
+            val (afterThrow, throwResult) = engine.addThrow(20, Multiplier.DOUBLE)
+            val (afterEnd, turnResult) = afterThrow.endTurn()
+
+            // THEN both are refused and nothing is added to the game
+            throwResult shouldBe ThrowResult.Rejected
+            turnResult shouldBe TurnResult.Rejected
+            afterEnd.getCurrentTurnThrows() shouldBe emptyList()
+            afterEnd.toGameSession() shouldBe stored
         }
     }
 })

@@ -40,14 +40,16 @@ composeApp/src/
 │   ├── domain/statistics/  # StatisticsCalculator
 │   ├── domain/history/     # pure per-mode context for the Game Details turn history
 │   ├── domain/achievements/ # achievement catalog and AchievementEvaluator (derived from saved games, nothing stored)
+│   ├── ui/components/      # shared by several screens: PlayerAvatar, GameModeChips, LoadingOrError
 │   ├── ui/screen/<feature>/            # Voyager Screen + ScreenModel pairs
-│   ├── ui/screen/game/components/      # keypad, radial dartboard, Cricket pad, Roulette quick-input pad, MultiplierButton, scoreboards, checkout hint
+│   ├── ui/screen/game/                 # the game screen, split by concern: ActiveGameScreen (screen + content), GameScaffold (top bar, win dialog), GameLayout (header-then-input), GameModeUi and NewGameModeUi (the one exhaustive per-mode `when` each for the game screen and New Game), GameModeContent (the per-mode headers and results they use), ActiveGameState, GameAchievementTracker
+│   ├── ui/screen/game/components/      # current turn row and throw chips, keypad, radial dartboard, Cricket pad, Roulette quick-input pad, MultiplierButton, scoreboards, checkout hint
 │   ├── ui/theme/           # Theme.kt, MultiplierColors, BrandColors, ResultColors, AvatarColors
 │   └── util/               # expect TimeUtils (currentTimeMillis, formatDate, formatDateTime), KeepScreenOn, LightSystemBarIcons
 ├── commonMain/sqldelight/  # *.sq schemas + migrations/*.sqm
 ├── commonMain/composeResources/  # bundled font (Scoreboard mode) and its licence, drawables
 ├── commonTest/             # Kotest specs + Fake*Repository for ScreenModel tests
-├── androidUnitTest/        # JVM-only specs: DatabaseMigrationTest (real SQLite via JdbcSqliteDriver)
+├── androidUnitTest/        # JVM-only specs on real SQLite (JdbcSqliteDriver): DatabaseMigrationTest, repository impls, golden stored JSON
 ├── androidMain/            # MainActivity, DartzVibeApplication (builds AppComponent), actuals
 └── iosMain/                # MainViewController (wires dependencies by hand), actuals
 ```

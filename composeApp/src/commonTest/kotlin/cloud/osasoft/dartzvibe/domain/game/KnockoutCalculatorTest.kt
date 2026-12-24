@@ -123,6 +123,21 @@ class KnockoutCalculatorTest : FreeSpec({
             route.sumOf { it.score } shouldBe 180
         }
 
+        "Should offer the same route for each of two opponents sharing a score" {
+            // GIVEN the thrower on 274 and Bob and Carol both on 281 (they share it after a bounce), one dart left
+            // WHEN finding knockouts
+            val options = KnockoutCalculator.getKnockoutOptions(
+                currentScore = 274,
+                targetScore = 301,
+                opponentScores = listOf(bob to 281, carol to 281),
+                dartsLeft = 1,
+            )
+
+            // THEN each is listed with the dart that knocks both out, in turn order
+            options.map { it.opponentId } shouldBe listOf(bob, carol)
+            options.display() shouldBe listOf("S7", "S7")
+        }
+
         "Should order by darts needed, then by the higher score, and keep at most two" {
             // GIVEN the thrower on 0: Bob 81 ahead (2 darts), Carol 25 ahead (1 dart), Dave 60 ahead (1 dart)
             // WHEN finding knockouts with three darts left

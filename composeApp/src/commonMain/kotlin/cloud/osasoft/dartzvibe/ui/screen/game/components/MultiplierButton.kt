@@ -1,6 +1,9 @@
 package cloud.osasoft.dartzvibe.ui.screen.game.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -54,6 +57,28 @@ internal fun MultiplierButton(
             contentPadding = PaddingValues(8.dp),
         ) {
             Text(text, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
+/** The Single / Double / Triple selector row above the grid, Cricket and radial inputs. */
+@Suppress("ktlint:standard:function-naming")
+@Composable
+internal fun MultiplierButtonsRow(
+    selectedMultiplier: Multiplier,
+    onMultiplierChange: (Multiplier) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(Multiplier.SINGLE, Multiplier.DOUBLE, Multiplier.TRIPLE).forEach { multiplier ->
+            MultiplierButton(
+                multiplier = multiplier,
+                isSelected = selectedMultiplier == multiplier,
+                onClick = { onMultiplierChange(multiplier) },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

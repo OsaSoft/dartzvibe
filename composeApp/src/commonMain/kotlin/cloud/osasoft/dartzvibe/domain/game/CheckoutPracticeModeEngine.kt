@@ -31,7 +31,11 @@ internal data class CheckoutPracticeModeEngine(
 
     override fun isTurnEnded(): Boolean = isBusted
 
+    override fun isWinPending(): Boolean = pendingScore == 0 && !isBusted
+
     override fun addThrow(throwObj: Throw): Pair<ModeEngine, ThrowResult> {
+        // No round left to throw at: only a save without targets gets here while still in progress
+        if (pendingCheckoutPracticeState.isComplete) return this to ThrowResult.Rejected
         val currentScore = pendingScore ?: pendingCheckoutPracticeState.currentTarget
         val newScore = currentScore - throwObj.score
 
@@ -61,6 +65,7 @@ internal data class CheckoutPracticeModeEngine(
     }
 
     override fun endTurn(): Pair<ModeEngine, TurnResult> {
+        if (pendingCheckoutPracticeState.isComplete) return this to TurnResult.Rejected
         val currentPlayerId = currentPlayerId()
         val currentTarget = pendingCheckoutPracticeState.currentTarget
         val scoreAfterTurn = if (isBusted) currentTarget else (pendingScore ?: currentTarget)

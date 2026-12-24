@@ -7,6 +7,7 @@ import cloud.osasoft.dartzvibe.data.model.GameStatus
 import cloud.osasoft.dartzvibe.data.model.GameType
 import cloud.osasoft.dartzvibe.data.model.Leg
 import cloud.osasoft.dartzvibe.data.model.Multiplier
+import cloud.osasoft.dartzvibe.data.model.Throw
 import cloud.osasoft.dartzvibe.util.currentTimeMillis
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -255,9 +256,8 @@ class ParcheesiGameEngineTest : FreeSpec({
             // WHEN trying to throw again
             val (_, result) = bounced.addThrow(1, Multiplier.SINGLE)
 
-            // THEN it's treated as turn ended
-            result.shouldBeInstanceOf<ThrowResult.Bust>()
-            (result as ThrowResult.Bust).reason shouldBe "Turn already ended"
+            // THEN the dart is refused
+            result shouldBe ThrowResult.Rejected
         }
     }
 
@@ -318,10 +318,10 @@ class ParcheesiGameEngineTest : FreeSpec({
 
         "Should knock out the lone occupant of a matched score" {
             // GIVEN a Parcheesi game with 3 players.
-            // Two opponents can never simultaneously hold the same non-zero score:
-            // whoever reaches an occupied score immediately knocks the occupant back
-            // to 0. So when P3 reaches 20 (where P2 already sits), P2 is knocked out
-            // as part of that throw — leaving P3 as the sole player at 20.
+            // A scoring dart that lands on an occupied score knocks the occupant back to 0.
+            // So when P3 reaches 20 (where P2 already sits), P2 is knocked out as part of
+            // that throw, leaving P3 as the sole player at 20. (Only a bounce can leave two
+            // players on the same non-zero score: see "Shared scores after a bounce".)
             var engine = createParcheesiEngine(playerIds = listOf(playerId1, playerId2, playerId3))
             val (e1, _) = engine.addThrow(0, Multiplier.SINGLE) // P1 stays at 0
             val (e2, _) = e1.endTurn()
@@ -677,6 +677,128 @@ class ParcheesiGameEngineTest : FreeSpec({
 
             e11.toGameSession().status shouldBe GameStatus.COMPLETED
             e11.toGameSession().winnerId shouldBe playerId1
+        }
+    }
+
+    "Shared scores after a bounce" - {
+        fun t(segment: Int, multiplier: Multiplier = Multiplier.SINGLE) = Throw(segment, multiplier)
+
+        fun GameEngine.playTurns(turns: List<List<Throw>>): GameEngine = turns.fold(this) { engine, throws ->
+            throws.fold(engine) { e, dart -> e.addThrow(dart.segment, dart.multiplier).first }.endTurn().first
+        }
+
+        // 301: P1 to 291 and P2 to 281 without meeting, then P1 bounces off the target with T10 (321 -> 281).
+        // P2 to throw, both on 281
+        val bothOn281 = listOf(
+            listOf(t(20, Multiplier.TRIPLE), t(20, Multiplier.TRIPLE), t(20, Multiplier.TRIPLE)),
+            listOf(t(20, Multiplier.TRIPLE), t(20, Multiplier.TRIPLE), t(19, Multiplier.TRIPLE)),
+            listOf(t(20, Multiplier.TRIPLE), t(17, Multiplier.TRIPLE), t(0)),
+            listOf(t(20, Multiplier.TRIPLE), t(20, Multiplier.DOUBLE), t(4)),
+            listOf(t(10, Multiplier.TRIPLE)),
+        )
+
+        "Should leave both players on the score a bounce lands on" {
+            // GIVEN P2 on 281 and P1 on 291
+            // WHEN P1 bounces back onto 281
+            val engine = createParcheesiEngine().playTurns(bothOn281)
+
+            // THEN nobody is knocked out: a bounce onto an occupied score is not (yet) a knockout,
+            // so the two share the score
+            engine.getPlayerScore(playerId1) shouldBe 281
+            engine.getPlayerScore(playerId2) shouldBe 281
+            engine.toGameSession().currentLeg.turns.none { it.isPhantom } shouldBe true
+        }
+
+        "Should not knock out the player sharing the thrower's score with a miss" {
+            // GIVEN P1 and P2 both on 281, P2 to throw
+            val engine = createParcheesiEngine().playTurns(bothOn281)
+
+            // WHEN P2 misses
+            val (afterMiss, result) = engine.addThrow(0, Multiplier.SINGLE)
+
+            // THEN the dart moved nobody: P1 keeps 281 and no knockout is recorded
+            result shouldBe ThrowResult.Success(281)
+            afterMiss.getPlayerScore(playerId1) shouldBe 281
+            afterMiss.getCurrentPlayerScore() shouldBe 281
+            afterMiss.toGameSession().currentLeg.turns.none { it.isPhantom } shouldBe true
+
+            // AND three misses and End Turn leave it that way
+            val (ended, _) = afterMiss.addThrow(
+                0,
+                Multiplier.SINGLE,
+            ).first.addThrow(0, Multiplier.SINGLE).first.endTurn()
+            ended.getPlayerScore(playerId1) shouldBe 281
+            ended.getPlayerScore(playerId2) shouldBe 281
+        }
+
+        "Should not knock out the player sharing the thrower's score with a dart that doesn't count" {
+            // GIVEN double-out, P1 and P2 both on 281, P2 to throw
+            val engine = createParcheesiEngine(doubleOut = true).playTurns(bothOn281)
+
+            // WHEN P2 hits S20: the target exactly, without a double, so it doesn't count
+            val (after, result) = engine.addThrow(20, Multiplier.SINGLE)
+
+            // THEN P2 stays on 281 and P1 is not knocked out
+            result shouldBe ThrowResult.Success(281)
+            after.getPlayerScore(playerId1) shouldBe 281
+            after.toGameSession().currentLeg.turns.none { it.isPhantom } shouldBe true
+        }
+
+        "Should not knock out anyone with darts thrown before doubling in" {
+            // GIVEN double-in, P1 on 40 (D20) and P2 not yet doubled in, on 0
+            val engine = GameEngine.fromSession(
+                createParcheesiEngine().toGameSession().let { it.copy(config = it.config.copy(doubleIn = true)) },
+            ).playTurns(listOf(listOf(t(20, Multiplier.DOUBLE))))
+
+            // WHEN P2 throws S20 twice (40 on the board, but nothing scores before a double)
+            val after = engine.addThrow(20, Multiplier.SINGLE).first.addThrow(20, Multiplier.SINGLE).first
+
+            // THEN P1 keeps 40
+            after.getPlayerScore(playerId1) shouldBe 40
+            after.getCurrentPlayerScore() shouldBe 0
+        }
+
+        "Should still knock out with a scoring dart once the shared score is left" {
+            // GIVEN P1 and P2 both on 281; P2 misses, then moves to 286 and ends the turn
+            val engine = createParcheesiEngine().playTurns(bothOn281 + listOf(listOf(t(0), t(5))))
+            engine.getPlayerScore(playerId1) shouldBe 281
+            engine.getPlayerScore(playerId2) shouldBe 286
+
+            // WHEN P1 lands on 286 with S5
+            val (after, result) = engine.addThrow(5, Multiplier.SINGLE)
+
+            // THEN P2 is knocked out
+            result shouldBe ThrowResult.SuccessWithKnockout(286, listOf(playerId2))
+            after.getPlayerScore(playerId2) shouldBe 0
+        }
+
+        "Should knock out both players sharing a score when a third lands on it" {
+            // GIVEN three players: P1 on 281, P2 on 291, P3 on 274; P1 misses and P2 bounces onto 281 (T10)
+            val engine = createParcheesiEngine(playerIds = listOf(playerId1, playerId2, playerId3)).playTurns(
+                listOf(
+                    listOf(t(20, Multiplier.TRIPLE), t(20, Multiplier.TRIPLE), t(20, Multiplier.TRIPLE)),
+                    listOf(t(20, Multiplier.TRIPLE), t(20, Multiplier.TRIPLE), t(19, Multiplier.TRIPLE)),
+                    listOf(t(20, Multiplier.TRIPLE), t(20, Multiplier.TRIPLE), t(18, Multiplier.TRIPLE)),
+                    listOf(t(20, Multiplier.TRIPLE), t(20, Multiplier.DOUBLE), t(1)),
+                    listOf(t(20, Multiplier.TRIPLE), t(18, Multiplier.TRIPLE)),
+                    listOf(t(20, Multiplier.TRIPLE), t(20, Multiplier.DOUBLE)),
+                    listOf(t(0)),
+                    listOf(t(10, Multiplier.TRIPLE)),
+                ),
+            )
+            engine.getPlayerScore(playerId1) shouldBe 281
+            engine.getPlayerScore(playerId2) shouldBe 281
+            engine.getPlayerScore(playerId3) shouldBe 274
+            engine.toGameSession().currentLeg.turns.none { it.isPhantom } shouldBe true
+
+            // WHEN P3 lands on 281 with S7
+            val (after, result) = engine.addThrow(7, Multiplier.SINGLE)
+
+            // THEN both are knocked out
+            result shouldBe ThrowResult.SuccessWithKnockout(281, listOf(playerId1, playerId2))
+            after.getPlayerScore(playerId1) shouldBe 0
+            after.getPlayerScore(playerId2) shouldBe 0
+            after.getCurrentPlayerScore() shouldBe 281
         }
     }
 })

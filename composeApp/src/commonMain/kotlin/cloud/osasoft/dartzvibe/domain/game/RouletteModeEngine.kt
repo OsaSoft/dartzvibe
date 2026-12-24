@@ -30,6 +30,9 @@ internal data class RouletteModeEngine(
 
     override fun isTurnEnded(): Boolean = false
 
+    // Roulette is only won when a round ends, never by a dart
+    override fun isWinPending(): Boolean = false
+
     override fun addThrow(throwObj: Throw): Pair<ModeEngine, ThrowResult> {
         val pointsScored = if (throwObj.segment == currentTargetSegment) {
             throwObj.multiplier.value
@@ -116,14 +119,14 @@ internal data class RouletteModeEngine(
 
         when (config.gameType) {
             GameType.ROULETTE_ROUNDS -> {
-                val totalRounds = config.rouletteRounds ?: return null
+                val totalRounds = RouletteRules.roundsOrDefault(config.rouletteRounds)
                 if (nextRoundIndex >= totalRounds) {
                     return findRoundsWinner(updatedSession, playerScores, totalRounds)
                 }
             }
 
             GameType.ROULETTE_SCORE -> {
-                val targetScore = config.rouletteTargetScore ?: return null
+                val targetScore = RouletteRules.targetScoreOrDefault(config.rouletteTargetScore)
                 val playersAtTarget = playerScores.filter { it.second >= targetScore }
                 if (playersAtTarget.isNotEmpty()) {
                     // Highest score wins (round is already complete so it's fair)

@@ -92,7 +92,8 @@ internal val DarkColorScheme = darkColorScheme(
     // Inverse (used for things like snackbar in dark theme)
     inverseSurface = Color(0xFFF2F2F2),
     inverseOnSurface = Color(0xFF121212),
-    inversePrimary = Color(0xFFEF5350),
+    // A snackbar's action label (Retry) on that light surface: brand red, 5:1. SnackbarColorsTest checks it
+    inversePrimary = Color(0xFFC62828),
 )
 
 @Suppress("ktlint:standard:function-naming")

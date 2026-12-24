@@ -23,7 +23,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -53,6 +52,9 @@ import cloud.osasoft.dartzvibe.LocalPlayerRepository
 import cloud.osasoft.dartzvibe.data.model.GameMode
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
+import cloud.osasoft.dartzvibe.ui.components.GameModeChips
+import cloud.osasoft.dartzvibe.ui.components.LoadingOrError
+import cloud.osasoft.dartzvibe.ui.components.PlayerAvatar
 import cloud.osasoft.dartzvibe.ui.screen.popFrom
 import cloud.osasoft.dartzvibe.ui.theme.brandColors
 import kotlin.uuid.ExperimentalUuidApi
@@ -119,20 +121,13 @@ fun LeaderboardContent(
                 .padding(padding),
         ) {
             // Mode selector (per-mode leaderboards; no unified cross-mode ranking)
-            FlowRow(
+            GameModeChips(
+                selectedMode = state.selectedMode,
+                onSelectMode = onSelectMode,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                GameMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = state.selectedMode == mode,
-                        onClick = { onSelectMode(mode) },
-                        label = { Text(mode.displayName) },
-                    )
-                }
-            }
+            )
 
             // Sort metric chips; a solo-only mode has just its own metric, so there is nothing to choose
             if (state.availableMetrics.size > 1) {
@@ -155,36 +150,26 @@ fun LeaderboardContent(
             }
 
             Box(modifier = Modifier.fillMaxSize()) {
-                when {
-                    state.isLoading -> {
-                        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                    }
+                LoadingOrError(isLoading = state.isLoading, error = state.error) {
+                    when {
+                        state.entries.isEmpty() -> {
+                            EmptyLeaderboard(modifier = Modifier.align(Alignment.Center))
+                        }
 
-                    state.error != null -> {
-                        Text(
-                            text = "Error: ${state.error}",
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.align(Alignment.Center),
-                        )
-                    }
-
-                    state.entries.isEmpty() -> {
-                        EmptyLeaderboard(modifier = Modifier.align(Alignment.Center))
-                    }
-
-                    else -> {
-                        LazyColumn(
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(
-                                state.entries,
-                                key = { it.player.id.toString() },
-                            ) { entry ->
-                                LeaderboardCard(
-                                    entry = entry,
-                                    sortMetric = state.sortMetric,
-                                )
+                        else -> {
+                            LazyColumn(
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(
+                                    state.entries,
+                                    key = { it.player.id.toString() },
+                                ) { entry ->
+                                    LeaderboardCard(
+                                        entry = entry,
+                                        sortMetric = state.sortMetric,
+                                    )
+                                }
                             }
                         }
                     }
@@ -253,7 +238,12 @@ private fun LeaderboardCard(
             // Player avatar and name
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PlayerAvatar(name = entry.player.name)
+                    PlayerAvatar(
+                        name = entry.player.name,
+                        avatarColor = null,
+                        size = 40.dp,
+                        textStyle = MaterialTheme.typography.titleMedium,
+                    )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
@@ -335,25 +325,6 @@ private fun RankBadge(rank: Int) {
                 color = textColor,
             )
         }
-    }
-}
-
-@Suppress("ktlint:standard:function-naming")
-@Composable
-private fun PlayerAvatar(name: String) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = name.take(1).uppercase(),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onPrimary,
-            fontWeight = FontWeight.Bold,
-        )
     }
 }
 

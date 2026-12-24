@@ -72,8 +72,15 @@ class ActiveGameScreenModelLifecycleTest : FreeSpec({
         playerRepository.insertPlayer(Player(id = player2Id, name = "Player 2", createdAt = 0L))
         val gameRepository = FakeGameRepository()
         gameRepository.insertSession(session)
-        val screenModel =
-            ActiveGameScreenModel(gameRepository, playerRepository, FakeAppSettingsRepository(), sessionId)
+        // The achievement baseline is computed on the test dispatcher too: on Dispatchers.Default it could resume on
+        // Dispatchers.Main after this spec has reset it, failing whichever spec runs next
+        val screenModel = ActiveGameScreenModel(
+            gameRepository = gameRepository,
+            playerRepository = playerRepository,
+            appSettingsRepository = FakeAppSettingsRepository(),
+            sessionId = sessionId,
+            computeDispatcher = testDispatcher,
+        )
         advanceUntilIdle()
         return screenModel to gameRepository
     }

@@ -22,7 +22,7 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 /** Game modes that support head-to-head comparison (solo modes are excluded). */
-val H2H_MODES: List<GameMode> = GameMode.entries.filter { it != GameMode.CHECKOUT_PRACTICE }
+val H2H_MODES: List<GameMode> = GameMode.entries.filterNot { it.isSoloOnly }
 
 @OptIn(ExperimentalUuidApi::class)
 data class HeadToHeadScreenState(

@@ -24,19 +24,22 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +62,7 @@ import cloud.osasoft.dartzvibe.data.model.GameStatus
 import cloud.osasoft.dartzvibe.data.model.Player
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
+import cloud.osasoft.dartzvibe.ui.components.LoadingOrError
 import cloud.osasoft.dartzvibe.ui.screen.game.ActiveGameScreen
 import cloud.osasoft.dartzvibe.ui.screen.gamedetail.GameDetailScreen
 import cloud.osasoft.dartzvibe.ui.screen.launchToCompletion
@@ -87,7 +91,10 @@ data class GameWithPlayers(
 data class GamesListState(
     val games: List<GameWithPlayers> = emptyList(),
     val isLoading: Boolean = true,
+    /** A load failure: shown instead of the list. */
     val error: String? = null,
+    /** A failed delete, shown over the list until [GamesListScreenModel.deleteErrorShown]. */
+    val deleteError: String? = null,
     val gameToDelete: GameSession? = null,
 )
 
@@ -122,7 +129,7 @@ class GamesListScreenModel(
             _state.update { it.copy(games = gamesWithPlayers, isLoading = false) }
         }.catch { e ->
             log.e(e) { "Error loading games" }
-            _state.update { it.copy(isLoading = false, error = e.message) }
+            _state.update { it.copy(isLoading = false, error = e.message ?: "Couldn't load the games") }
         }.launchIn(screenModelScope)
     }
 
@@ -142,9 +149,14 @@ class GamesListScreenModel(
                 _state.update { it.copy(gameToDelete = null) }
             } catch (e: Exception) {
                 log.e(e) { "Error deleting game" }
-                _state.update { it.copy(error = e.message, gameToDelete = null) }
+                // Not `error`: the games are still there, so the list has to stay
+                _state.update { it.copy(deleteError = "Couldn't delete the game", gameToDelete = null) }
             }
         }
+    }
+
+    fun deleteErrorShown() {
+        _state.update { it.copy(deleteError = null) }
     }
 }
 
@@ -180,6 +192,7 @@ class GamesListScreen : Screen {
             onDeleteGame = { screenModel.showDeleteConfirmation(it) },
             onConfirmDelete = { screenModel.confirmDelete() },
             onDismissDelete = { screenModel.dismissDeleteConfirmation() },
+            onDeleteErrorShown = screenModel::deleteErrorShown,
             onBack = { navigator.popFrom(this@GamesListScreen) },
         )
     }
@@ -194,9 +207,19 @@ fun GamesListContent(
     onDeleteGame: (GameSession) -> Unit,
     onConfirmDelete: () -> Unit,
     onDismissDelete: () -> Unit,
+    onDeleteErrorShown: () -> Unit = {},
     onBack: () -> Unit,
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    state.deleteError?.let { message ->
+        LaunchedEffect(message) {
+            snackbarHostState.showSnackbar(message)
+            onDeleteErrorShown()
+        }
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Games") },
@@ -217,55 +240,45 @@ fun GamesListContent(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            when {
-                state.isLoading -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                }
-
-                state.error != null -> {
-                    Text(
-                        text = "Error: ${state.error}",
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
-
-                state.games.isEmpty() -> {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.outline,
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "No games yet",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "Start a new game from the home screen",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.outline,
-                        )
-                    }
-                }
-
-                else -> {
-                    LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(state.games, key = { it.session.id }) { gameWithPlayers ->
-                            GameCard(
-                                game = gameWithPlayers,
-                                onClick = { onGameClick(gameWithPlayers.session) },
-                                onDelete = { onDeleteGame(gameWithPlayers.session) },
+            LoadingOrError(isLoading = state.isLoading, error = state.error) {
+                when {
+                    state.games.isEmpty() -> {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(
+                                Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(64.dp),
+                                tint = MaterialTheme.colorScheme.outline,
                             )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = "No games yet",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "Start a new game from the home screen",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.outline,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(state.games, key = { it.session.id }) { gameWithPlayers ->
+                                GameCard(
+                                    game = gameWithPlayers,
+                                    onClick = { onGameClick(gameWithPlayers.session) },
+                                    onDelete = { onDeleteGame(gameWithPlayers.session) },
+                                )
+                            }
                         }
                     }
                 }

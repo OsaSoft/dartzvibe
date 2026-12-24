@@ -71,28 +71,12 @@ class GameRepositoryTest : FreeSpec({
             }
         }
 
-        "getGameSessionsByStatus" - {
-            "should return only sessions with matching status" {
-                val inProgressSession = createSession(
-                    sessionId1,
-                    listOf(playerId1, playerId2),
-                    status = GameStatus.IN_PROGRESS,
-                )
-                val completedSession = createSession(
-                    sessionId2,
-                    listOf(playerId1, playerId2),
-                    status = GameStatus.COMPLETED,
-                )
-                repository.insertSession(inProgressSession)
-                repository.insertSession(completedSession)
+        "getCompletedGameCount" - {
+            "should count only completed sessions" {
+                repository.insertSession(createSession(sessionId1, listOf(playerId1), status = GameStatus.IN_PROGRESS))
+                repository.insertSession(createSession(sessionId2, listOf(playerId1), status = GameStatus.COMPLETED))
 
-                val inProgressSessions = repository.getGameSessionsByStatus(GameStatus.IN_PROGRESS).first()
-                val completedSessions = repository.getGameSessionsByStatus(GameStatus.COMPLETED).first()
-
-                inProgressSessions shouldHaveSize 1
-                inProgressSessions[0].id shouldBe sessionId1
-                completedSessions shouldHaveSize 1
-                completedSessions[0].id shouldBe sessionId2
+                repository.getCompletedGameCount().first() shouldBe 1
             }
         }
 
