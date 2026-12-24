@@ -90,6 +90,8 @@ class ActiveGameScreenModelTest : FreeSpec({
             playerRepository = playerRepository,
             appSettingsRepository = FakeAppSettingsRepository(),
             sessionId = session.id,
+            // Not Dispatchers.Default: it could resume on Dispatchers.Main after this spec has reset it
+            computeDispatcher = testDispatcher,
         )
         advanceUntilIdle()
         return screenModel
@@ -230,6 +232,8 @@ class ActiveGameScreenModelTest : FreeSpec({
                     playerRepository = playerRepository,
                     appSettingsRepository = FakeAppSettingsRepository(),
                     sessionId = session.id,
+                    // Not Dispatchers.Default: it could resume on Dispatchers.Main after this spec has reset it
+                    computeDispatcher = testDispatcher,
                 )
                 advanceUntilIdle()
 
@@ -290,6 +294,8 @@ class ActiveGameScreenModelTest : FreeSpec({
             playerRepository = playerRepository,
             appSettingsRepository = appSettingsRepository,
             sessionId = session.id,
+            // Not Dispatchers.Default: it could resume on Dispatchers.Main after this spec has reset it
+            computeDispatcher = testDispatcher,
         )
         advanceUntilIdle()
         return screenModel to gameRepository

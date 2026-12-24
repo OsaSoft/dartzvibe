@@ -2,6 +2,7 @@ package cloud.osasoft.dartzvibe.data.repository
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOne
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import cloud.osasoft.dartzvibe.data.local.DartzVibeDatabase
 import cloud.osasoft.dartzvibe.data.model.CricketSegments
@@ -13,9 +14,11 @@ import cloud.osasoft.dartzvibe.data.model.GameType
 import cloud.osasoft.dartzvibe.data.model.Leg
 import cloud.osasoft.dartzvibe.util.currentTimeMillis
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -28,13 +31,17 @@ import kotlin.uuid.Uuid
  */
 @OptIn(ExperimentalUuidApi::class)
 interface GameRepository {
+    /** Every saved game, newest first. A game that can't be read is left out. */
     fun getAllGameSessions(): Flow<List<GameSession>>
 
+    /** The game, or null when there is none with that id or it can't be read. */
     fun getGameSessionById(id: Uuid): Flow<GameSession?>
 
-    fun getGameSessionsByStatus(status: GameStatus): Flow<List<GameSession>>
-
+    /** The most recently started game that is still in progress and readable. */
     fun getInProgressGame(): Flow<GameSession?>
+
+    /** How many games are completed, without reading them. */
+    fun getCompletedGameCount(): Flow<Int>
 
     suspend fun createGameSession(config: GameConfig): GameSession
 
@@ -45,16 +52,27 @@ interface GameRepository {
 
 /**
  * SQLDelight implementation of GameRepository.
+ *
+ * `mapToList(Dispatchers.IO)` moves only the query off the collector's thread. Turning rows into [GameSession]s decodes
+ * each game's legs JSON, so every flow ends with `flowOn(decodeDispatcher)`: the collectors are ScreenModels on the main
+ * thread.
  */
 @OptIn(ExperimentalUuidApi::class)
 @Inject
 class GameRepositoryImpl(
     private val database: DartzVibeDatabase,
+    private val decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : GameRepository {
 
     private val log = Logger.withTag("GameRepository")
     private val queries = database.gameSessionQueries
-    private val json = Json { ignoreUnknownKeys = true }
+
+    // encodeDefaults: a field equal to its default is written too, so a default changed in a later build can't
+    // silently change the games saved by this one. Rows from builds before this still lack those fields.
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
 
     override fun getAllGameSessions(): Flow<List<GameSession>> {
         log.d { "Fetching all game sessions" }
@@ -62,7 +80,8 @@ class GameRepositoryImpl(
             .selectAll()
             .asFlow()
             .mapToList(Dispatchers.IO)
-            .map { list -> list.map { it.toGameSession() } }
+            .map { list -> list.mapNotNull { it.toGameSessionOrNull() } }
+            .flowOn(decodeDispatcher)
     }
 
     override fun getGameSessionById(id: Uuid): Flow<GameSession?> {
@@ -71,16 +90,8 @@ class GameRepositoryImpl(
             .selectById(id.toString())
             .asFlow()
             .mapToOneOrNull(Dispatchers.IO)
-            .map { it?.toGameSession() }
-    }
-
-    override fun getGameSessionsByStatus(status: GameStatus): Flow<List<GameSession>> {
-        log.d { "Fetching game sessions by status: $status" }
-        return queries
-            .selectByStatus(status.name)
-            .asFlow()
-            .mapToList(Dispatchers.IO)
-            .map { list -> list.map { it.toGameSession() } }
+            .map { it?.toGameSessionOrNull() }
+            .flowOn(decodeDispatcher)
     }
 
     override fun getInProgressGame(): Flow<GameSession?> {
@@ -89,7 +100,17 @@ class GameRepositoryImpl(
             .selectByStatus(GameStatus.IN_PROGRESS.name)
             .asFlow()
             .mapToList(Dispatchers.IO)
-            .map { list -> list.firstOrNull()?.toGameSession() }
+            .map { list -> list.firstNotNullOfOrNull { it.toGameSessionOrNull() } }
+            .flowOn(decodeDispatcher)
+    }
+
+    override fun getCompletedGameCount(): Flow<Int> {
+        log.d { "Counting completed games" }
+        return queries
+            .countCompleted()
+            .asFlow()
+            .mapToOne(Dispatchers.IO)
+            .map { it.toInt() }
     }
 
     override suspend fun createGameSession(config: GameConfig): GameSession {
@@ -153,6 +174,18 @@ class GameRepositoryImpl(
         withContext(Dispatchers.IO) {
             queries.delete(id.toString())
         }
+    }
+
+    /**
+     * One row that can't be read (an enum name or UUID this build doesn't know, undecodable JSON) must not take every
+     * history screen down with it: it is logged and left out.
+     */
+    private fun cloud.osasoft.dartzvibe.data.local.GameSession.toGameSessionOrNull(): GameSession? = try {
+        toGameSession()
+    } catch (e: IllegalArgumentException) {
+        // Enum.valueOf, Uuid.parse and SerializationException all are IllegalArgumentExceptions
+        log.e(e) { "Skipping unreadable game session: $id" }
+        null
     }
 
     private fun cloud.osasoft.dartzvibe.data.local.GameSession.toGameSession(): GameSession {

@@ -8,6 +8,8 @@ import cloud.osasoft.dartzvibe.util.currentTimeMillis
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -20,18 +22,24 @@ class FakeGameRepository : GameRepository {
 
     private val sessions = MutableStateFlow<Map<Uuid, GameSession>>(emptyMap())
 
-    override fun getAllGameSessions(): Flow<List<GameSession>> = sessions.map {
-        it.values.toList().sortedByDescending { s -> s.startedAt }
+    /** Number of times the whole history was asked for: screens that only need a count must not collect it. */
+    var allGameSessionsCollections = 0
+        private set
+
+    override fun getAllGameSessions(): Flow<List<GameSession>> = flow {
+        allGameSessionsCollections++
+        emitAll(sessions.map { it.values.toList().sortedByDescending { s -> s.startedAt } })
     }
 
     override fun getGameSessionById(id: Uuid): Flow<GameSession?> = sessions.map { it[id] }
 
-    override fun getGameSessionsByStatus(status: GameStatus): Flow<List<GameSession>> = sessions.map { map ->
-        map.values.filter { it.status == status }.sortedByDescending { it.startedAt }
+    // The most recently started one, as the SQL query orders them
+    override fun getInProgressGame(): Flow<GameSession?> = sessions.map { map ->
+        map.values.filter { it.status == GameStatus.IN_PROGRESS }.maxByOrNull { it.startedAt }
     }
 
-    override fun getInProgressGame(): Flow<GameSession?> = sessions.map { map ->
-        map.values.find { it.status == GameStatus.IN_PROGRESS }
+    override fun getCompletedGameCount(): Flow<Int> = sessions.map { map ->
+        map.values.count { it.status == GameStatus.COMPLETED }
     }
 
     override suspend fun createGameSession(config: GameConfig): GameSession {
@@ -52,6 +60,12 @@ class FakeGameRepository : GameRepository {
     /** When set, the next update suspends until it completes, so tests can hold one save in flight. */
     var updateGate: CompletableDeferred<Unit>? = null
 
+    /** While set, every update fails with it (after the gate, if any), as a full disk or a locked database would. */
+    var updateError: Throwable? = null
+
+    /** While set, every delete fails with it. */
+    var deleteError: Throwable? = null
+
     /** Number of completed updateGameSession calls. */
     var updateCount = 0
         private set
@@ -60,11 +74,13 @@ class FakeGameRepository : GameRepository {
         val gate = updateGate
         updateGate = null
         gate?.await()
+        updateError?.let { throw it }
         sessions.value = sessions.value + (session.id to session)
         updateCount++
     }
 
     override suspend fun deleteGameSession(id: Uuid) {
+        deleteError?.let { throw it }
         sessions.value = sessions.value - id
     }
 
