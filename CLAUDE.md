@@ -41,7 +41,8 @@ composeApp/src/
 │   ├── domain/history/     # pure per-mode context for the Game Details turn history
 │   ├── domain/achievements/ # achievement catalog and AchievementEvaluator (derived from saved games, nothing stored)
 │   ├── ui/screen/<feature>/            # Voyager Screen + ScreenModel pairs
-│   ├── ui/screen/game/components/      # keypad, radial dartboard, Cricket pad, Roulette quick-input pad, MultiplierButton, scoreboards, checkout hint
+│   ├── ui/screen/game/                 # the game screen, split by concern: ActiveGameScreen (screen + content), GameScaffold (top bar, win dialog), GameLayout (header-then-input), GameModeContent (per-mode header, input, results), ActiveGameState, GameAchievementTracker
+│   ├── ui/screen/game/components/      # current turn row and throw chips, keypad, radial dartboard, Cricket pad, Roulette quick-input pad, MultiplierButton, scoreboards, checkout hint
 │   ├── ui/theme/           # Theme.kt, MultiplierColors, BrandColors, ResultColors, AvatarColors
 │   └── util/               # expect TimeUtils (currentTimeMillis, formatDate, formatDateTime), KeepScreenOn, LightSystemBarIcons
 ├── commonMain/sqldelight/  # *.sq schemas + migrations/*.sqm

@@ -3,6 +3,7 @@ paths:
   - "**/domain/achievements/**"
   - "**/ui/screen/achievements/**"
   - "**/ui/screen/game/components/AchievementCelebration.kt"
+  - "**/ui/screen/game/GameAchievementTracker.kt"
 ---
 
 # Achievements
@@ -12,7 +13,7 @@ paths:
   - **Feats** are proven by one game. Per-turn and per-leg feats count in a game of any status (a 180 in an abandoned game was still thrown), so they can unlock mid-game. Whole-game feats (`completedOnly`: Never Miss, Whitewash, Untouchable, …) need the game completed. Most are scoped to one `mode`.
   - **Counters** (games finished or won, modes finished) count completed games only; `goal` > 1 shows progress while locked. "Won" means against an opponent: solo games never count as wins.
 - Reuse the shared replays (`rouletteTurnContexts`, `cricketTurnEffects`, `parcheesiLegHistory`) instead of re-deriving targets, marks or knockouts.
-- **Mid-game celebration** (`ActiveGameScreenModel`):
+- **Mid-game celebration** (`ActiveGameScreenModel`; the baseline and what was already celebrated live in its `GameAchievementTracker`):
   - After the game shows, it loads the players' other games and what each had unlocked, on `computeDispatcher` (Default; tests pass the test dispatcher). A resumed game's own achievements so far count as already celebrated. Nothing celebrates until that baseline is in.
   - After every dart it evaluates `withTurnInProgress(...)`: the turn in progress appended as if ended, never saved. A Classic turn that the darts left could still bust counts as busted there, so a Ton never shows on a turn that then busts. After every `endTurn` it evaluates the ended session. New unlocks queue in `celebrations`.
   - An achievement celebrates at most once per screen, even if Undo takes it back and it's earned again. Undo drops queued banners it took back.
