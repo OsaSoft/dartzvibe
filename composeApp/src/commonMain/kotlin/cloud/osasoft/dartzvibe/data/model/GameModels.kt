@@ -308,7 +308,8 @@ data class CheckoutPracticeState(
     val currentRoundIndex: Int = 0,
     val roundResults: List<CheckoutRoundResult> = emptyList(),
 ) {
-    val currentTarget: Int get() = targets.getOrElse(currentRoundIndex) { targets.last() }
+    /** The target of the current round; past the end the last one, and 0 for a save without targets. */
+    val currentTarget: Int get() = targets.getOrElse(currentRoundIndex) { targets.lastOrNull() ?: 0 }
     val totalRounds: Int get() = targets.size
     val isComplete: Boolean get() = roundResults.size >= totalRounds
     val successCount: Int get() = roundResults.count { it.success }

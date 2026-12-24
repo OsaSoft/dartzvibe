@@ -12,6 +12,9 @@ internal sealed interface ModeEngine {
     fun addThrow(throwObj: Throw): Pair<ModeEngine, ThrowResult>
     fun endTurn(): Pair<ModeEngine, TurnResult>
     fun isTurnEnded(): Boolean
+
+    /** Whether a dart of the current turn has won the leg: the turn takes no more darts, and End Turn wins. */
+    fun isWinPending(): Boolean
     fun getCurrentPlayerScore(): Int
     fun withNonScoringThrow(throwObj: Throw): ModeEngine
 }

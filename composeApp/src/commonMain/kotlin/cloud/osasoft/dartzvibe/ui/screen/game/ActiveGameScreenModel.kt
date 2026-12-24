@@ -428,9 +428,45 @@ class ActiveGameScreenModel(
                 val allPlayers = playerRepository.getAllPlayers().first()
                 val playersMap = allPlayers.associateBy { it.id }
 
+                lastSaveRequested = session
+
+                // A game that is no longer in progress (the process died with the Game Over dialog up and the
+                // screen stack was restored) never comes back playable
+                when (session.status) {
+                    GameStatus.IN_PROGRESS -> {}
+
+                    GameStatus.COMPLETED -> {
+                        // The Game Over dialog again, over the final scores. No Undo: that needs the engine from
+                        // before the winning End Turn (pendingWinEngine), which is gone
+                        _state.update {
+                            it.copy(
+                                session = session,
+                                players = playersMap,
+                                engine = GameEngine.fromSession(session),
+                                isLoading = false,
+                                showGameCompleteDialog = true,
+                                lastTurnResult = session.winnerId?.let { winnerId -> TurnResult.MatchWon(winnerId) },
+                            )
+                        }
+                        return@launch
+                    }
+
+                    GameStatus.ABANDONED -> {
+                        // No engine: nothing to play, and the message replaces the game (and the scoreboard view)
+                        _state.update {
+                            it.copy(
+                                session = session,
+                                players = playersMap,
+                                isLoading = false,
+                                error = "This game was abandoned",
+                            )
+                        }
+                        return@launch
+                    }
+                }
+
                 // Create game engine
                 val engine = GameEngine.fromSession(session)
-                lastSaveRequested = session
 
                 _state.update {
                     it.copy(
@@ -595,6 +631,8 @@ class ActiveGameScreenModel(
         val engine = _state.value.engine ?: return
 
         val (newEngine, result) = engine.addThrow(segment, multiplier)
+        // The engine refused the dart: keep the state (and the last dart's result) as it is
+        if (result is ThrowResult.Rejected) return
 
         // Check for knockout in throw result (Parcheesi mode)
         val knockedOutIds = if (result is ThrowResult.SuccessWithKnockout) {
@@ -696,6 +734,7 @@ class ActiveGameScreenModel(
         val engine = _state.value.engine ?: return
 
         val (newEngine, result) = engine.endTurn()
+        if (result is TurnResult.Rejected) return
 
         val isWin = result is TurnResult.LegWon || result is TurnResult.MatchWon
 

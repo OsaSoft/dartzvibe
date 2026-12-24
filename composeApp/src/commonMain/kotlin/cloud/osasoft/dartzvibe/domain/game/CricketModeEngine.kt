@@ -12,6 +12,8 @@ internal data class CricketModeEngine(
     override val session: GameSession,
     override val currentTurnThrows: List<Throw> = emptyList(),
     val pendingCricketState: CricketState,
+    /** A dart of the current turn won ([ThrowResult.CricketWin]). */
+    val isWon: Boolean = false,
 ) : ModeEngine {
 
     private val config get() = session.config
@@ -22,6 +24,8 @@ internal data class CricketModeEngine(
         pendingCricketState.getPlayerState(currentPlayerId()).points
 
     override fun isTurnEnded(): Boolean = false
+
+    override fun isWinPending(): Boolean = isWon
 
     override fun addThrow(throwObj: Throw): Pair<ModeEngine, ThrowResult> {
         val currentPlayerId = currentPlayerId()
@@ -46,7 +50,7 @@ internal data class CricketModeEngine(
         }
 
         if (CricketRules.isWin(outcome.state, currentPlayerId, config.playerIds)) {
-            return newEngine to ThrowResult.CricketWin(currentPlayerId)
+            return newEngine.copy(isWon = true) to ThrowResult.CricketWin(currentPlayerId)
         }
 
         return newEngine to ThrowResult.CricketMarks(
