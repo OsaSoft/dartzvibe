@@ -44,7 +44,6 @@ import cloud.osasoft.dartzvibe.ui.theme.multiplierColors
 fun CurrentTurnDisplay(
     roundNumber: Int?,
     currentThrows: List<Throw>,
-    selectedMultiplier: Multiplier,
     lastThrowResult: ThrowResult?,
     canUndo: Boolean,
     onUndo: () -> Unit,

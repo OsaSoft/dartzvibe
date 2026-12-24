@@ -1,6 +1,5 @@
 package cloud.osasoft.dartzvibe.ui.screen.players
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -28,7 +26,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -45,8 +42,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -63,12 +58,13 @@ import cloud.osasoft.dartzvibe.data.model.Player
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
 import cloud.osasoft.dartzvibe.domain.achievements.Achievement
+import cloud.osasoft.dartzvibe.ui.components.LoadingOrError
+import cloud.osasoft.dartzvibe.ui.components.PlayerAvatar
 import cloud.osasoft.dartzvibe.ui.screen.achievements.AchievementMedal
 import cloud.osasoft.dartzvibe.ui.screen.achievements.AchievementsScreen
 import cloud.osasoft.dartzvibe.ui.screen.game.NewGameScreen
 import cloud.osasoft.dartzvibe.ui.screen.popFrom
 import cloud.osasoft.dartzvibe.ui.screen.pushFrom
-import cloud.osasoft.dartzvibe.ui.theme.AvatarColors
 import cloud.osasoft.dartzvibe.ui.theme.dialogTextButtonColors
 import kotlin.uuid.ExperimentalUuidApi
 
@@ -198,41 +194,29 @@ fun PlayerListContent(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                when {
-                    state.isLoading -> {
-                        CircularProgressIndicator(
-                            modifier = Modifier.align(Alignment.Center),
-                        )
-                    }
+                LoadingOrError(isLoading = state.isLoading, error = state.error) {
+                    when {
+                        state.players.isEmpty() -> {
+                            EmptyPlayersMessage(
+                                modifier = Modifier.align(Alignment.Center),
+                            )
+                        }
 
-                    state.error != null -> {
-                        Text(
-                            text = "Error: ${state.error}",
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.align(Alignment.Center),
-                        )
-                    }
-
-                    state.players.isEmpty() -> {
-                        EmptyPlayersMessage(
-                            modifier = Modifier.align(Alignment.Center),
-                        )
-                    }
-
-                    else -> {
-                        LazyColumn(
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(state.players, key = { it.id }) { player ->
-                                PlayerCard(
-                                    player = player,
-                                    unlockedAchievements = state.unlockedAchievements[player.id] ?: 0,
-                                    onOpen = { onOpenPlayer(player) },
-                                    onEdit = { onEditPlayer(player) },
-                                    onOpenAchievements = { onOpenAchievements(player) },
-                                    onDelete = { onDeletePlayer(player) },
-                                )
+                        else -> {
+                            LazyColumn(
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(state.players, key = { it.id }) { player ->
+                                    PlayerCard(
+                                        player = player,
+                                        unlockedAchievements = state.unlockedAchievements[player.id] ?: 0,
+                                        onOpen = { onOpenPlayer(player) },
+                                        onEdit = { onEditPlayer(player) },
+                                        onOpenAchievements = { onOpenAchievements(player) },
+                                        onDelete = { onDeletePlayer(player) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -283,20 +267,12 @@ fun PlayerCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Avatar
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(AvatarColors.getColor(player.avatarColor)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = player.name.first().uppercase(),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            PlayerAvatar(
+                name = player.name,
+                avatarColor = player.avatarColor,
+                size = 48.dp,
+                textStyle = MaterialTheme.typography.titleLarge,
+            )
 
             Spacer(modifier = Modifier.width(16.dp))
 

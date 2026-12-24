@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -87,6 +86,7 @@ import cloud.osasoft.dartzvibe.domain.history.multiplierDartLabel
 import cloud.osasoft.dartzvibe.domain.history.parcheesiLegHistory
 import cloud.osasoft.dartzvibe.domain.history.parcheesiNonCountingDarts
 import cloud.osasoft.dartzvibe.domain.history.rouletteTurnContexts
+import cloud.osasoft.dartzvibe.ui.components.PlayerAvatar
 import cloud.osasoft.dartzvibe.ui.screen.game.components.nonCountingDartChip
 import cloud.osasoft.dartzvibe.ui.screen.game.components.nonCountingDartLabel
 import cloud.osasoft.dartzvibe.ui.screen.popFrom
@@ -731,20 +731,12 @@ private fun PlayerNameCell(playerName: String, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier,
     ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = playerName.take(1).uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimary,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+        PlayerAvatar(
+            name = playerName,
+            avatarColor = null,
+            size = 28.dp,
+            textStyle = MaterialTheme.typography.labelSmall,
+        )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = playerName,

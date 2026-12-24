@@ -24,6 +24,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -599,7 +600,6 @@ class ActiveGameScreenModelTest : FreeSpec({
                 state.parcheesiTurnPoints shouldBe 0
                 // AND the turn row marks it: the dart as not counted, NO DOUBLE as the turn's status
                 state.parcheesiNonCountingDarts shouldBe listOf(true)
-                state.isLastDartNotCounted shouldBe true
                 state.isBounced shouldBe false
                 state.isWinningDartThrown shouldBe false
                 state.canThrow shouldBe true
@@ -611,12 +611,12 @@ class ActiveGameScreenModelTest : FreeSpec({
 
                 // THEN the S20 stays marked, the status goes back to the turn total of 1
                 afterS1.parcheesiNonCountingDarts shouldBe listOf(true, false)
-                afterS1.isLastDartNotCounted shouldBe false
+                afterS1.parcheesiNonCountingDarts.last() shouldBe false
                 afterS1.parcheesiTurnPoints shouldBe 1
 
                 // WHEN Undo removes the S1
                 screenModel.undo()
-                screenModel.state.value.isLastDartNotCounted shouldBe true
+                screenModel.state.value.parcheesiNonCountingDarts.last() shouldBe true
 
                 // WHEN P1 then hits D10
                 screenModel.onScoreSelect(10, Multiplier.DOUBLE)
@@ -1333,7 +1333,7 @@ class ActiveGameScreenModelTest : FreeSpec({
 
                     // THEN the dialog closes and the game is in progress again
                     screenModel.state.value.showGameCompleteDialog shouldBe false
-                    screenModel.state.value.isGameComplete shouldBe false
+                    screenModel.state.value.session?.status shouldNotBe GameStatus.COMPLETED
                     repository.saved().status shouldBe GameStatus.IN_PROGRESS
                     val state = screenModel.state.value
                     if (config.isCheckoutPractice) {
@@ -1597,7 +1597,7 @@ class ActiveGameScreenModelTest : FreeSpec({
                 // AND the winning turn is open with its last dart, taking no more darts
                 val state = screenModel.state.value
                 state.showGameCompleteDialog shouldBe false
-                state.isGameComplete shouldBe false
+                state.session?.status shouldNotBe GameStatus.COMPLETED
                 state.currentTurnThrows.last().segment shouldBe 1
                 state.canThrow shouldBe false
                 state.canUndo shouldBe true
@@ -1853,7 +1853,7 @@ class ActiveGameScreenModelTest : FreeSpec({
                     // AND the leg isn't counted on screen yet, and a knockout from the winning turn still shows
                     state.getLegsWon(case.winnerId) shouldBe 0
                     state.session!!.currentLeg.turns.count { it.isPhantom } shouldBe case.phantomsInWinningTurn
-                    state.isGameComplete shouldBe false
+                    state.session?.status shouldNotBe GameStatus.COMPLETED
                     // AND the repository already holds the session after the win
                     val pending = state.pendingWinEngine!!
                     repository.saved() shouldBe pending.toGameSession()
@@ -1862,7 +1862,7 @@ class ActiveGameScreenModelTest : FreeSpec({
                         state.resultState.getLegsWon(case.winnerId) shouldBe 1
                     } else {
                         repository.saved().status shouldBe GameStatus.COMPLETED
-                        state.resultState.isGameComplete shouldBe true
+                        state.resultState.session?.status shouldBe GameStatus.COMPLETED
                     }
                 }
             }

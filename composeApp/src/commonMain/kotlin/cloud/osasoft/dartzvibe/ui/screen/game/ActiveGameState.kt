@@ -5,7 +5,6 @@ import cloud.osasoft.dartzvibe.data.model.CricketSegments
 import cloud.osasoft.dartzvibe.data.model.CricketState
 import cloud.osasoft.dartzvibe.data.model.GameMode
 import cloud.osasoft.dartzvibe.data.model.GameSession
-import cloud.osasoft.dartzvibe.data.model.GameStatus
 import cloud.osasoft.dartzvibe.data.model.Multiplier
 import cloud.osasoft.dartzvibe.data.model.Player
 import cloud.osasoft.dartzvibe.data.model.RouletteState
@@ -143,9 +142,6 @@ data class ActiveGameState(
         pendingWinEngine?.let { copy(engine = it, session = it.toGameSession(), pendingWinEngine = null) } ?: this
     }
 
-    val isGameComplete: Boolean
-        get() = session?.status == GameStatus.COMPLETED
-
     val isCountUp: Boolean
         get() = session?.config?.isCountUp == true
 
@@ -266,10 +262,6 @@ data class ActiveGameState(
             doubledIn = ParcheesiRules.hasDoubledIn(engine.toGameSession().currentLeg.turns, playerId),
         )
     }
-
-    /** The last dart didn't count ([parcheesiNonCountingDarts]): the turn row says NO DOUBLE. */
-    val isLastDartNotCounted: Boolean
-        get() = parcheesiNonCountingDarts.lastOrNull() == true
 
     val rouletteRoundNumber: Int
         get() = (rouletteState?.currentRoundIndex ?: 0) + 1

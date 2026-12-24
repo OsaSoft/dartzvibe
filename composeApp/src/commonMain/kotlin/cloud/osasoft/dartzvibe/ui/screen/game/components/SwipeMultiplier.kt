@@ -6,6 +6,9 @@ import cloud.osasoft.dartzvibe.data.model.SwipeMultiplierMode
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+/** How far a finger must move, in dp, before a touch on the radial board or a grid key counts as a swipe. */
+internal const val SWIPE_THRESHOLD_DP = 30f
+
 /**
  * Works out the multiplier a radial-dartboard swipe selects. Used both for the live drag feedback
  * and for the recorded throw, so the two always agree.

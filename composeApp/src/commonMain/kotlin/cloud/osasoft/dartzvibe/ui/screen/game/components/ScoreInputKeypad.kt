@@ -47,8 +47,6 @@ import androidx.compose.ui.unit.dp
 import cloud.osasoft.dartzvibe.data.model.Multiplier
 import cloud.osasoft.dartzvibe.ui.theme.multiplierColors
 
-private const val SWIPE_THRESHOLD_DP = 30f
-
 /** Key the Bull button reports to [updateSwipePill] (the 1–20 keys report their number). */
 private const val BULL_KEY = 25
 
@@ -170,7 +168,7 @@ fun ScoreInputKeypad(
             top = {
                 // Multiplier selection row (optional)
                 if (showMultiplierButtons) {
-                    KeypadMultiplierRow(
+                    MultiplierButtonsRow(
                         selectedMultiplier = selectedMultiplier,
                         onMultiplierChange = onMultiplierChange,
                     )
@@ -246,27 +244,6 @@ internal fun SwipeHint() {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
     )
-}
-
-@Suppress("ktlint:standard:function-naming")
-@Composable
-internal fun KeypadMultiplierRow(
-    selectedMultiplier: Multiplier,
-    onMultiplierChange: (Multiplier) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        listOf(Multiplier.SINGLE, Multiplier.DOUBLE, Multiplier.TRIPLE).forEach { multiplier ->
-            MultiplierButton(
-                multiplier = multiplier,
-                isSelected = selectedMultiplier == multiplier,
-                onClick = { onMultiplierChange(multiplier) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
 }
 
 /** Live state of a key's swipe, written by [keySwipeInput] and read to draw the key. */

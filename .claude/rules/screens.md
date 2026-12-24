@@ -1,6 +1,7 @@
 ---
 paths:
   - "**/ui/screen/**"
+  - "**/ui/components/**"
   - "**/App.kt"
   - "**/NavigateFromTop.kt"
 ---
@@ -18,3 +19,7 @@ paths:
   - Screens read settings from `LocalAppSettings` (collected once in `App.kt`), not by collecting `getSettings()` themselves, so a screen coming back from Settings has the new values from its first frame.
   - ScreenModels take dependencies as constructor parameters and expose `StateFlow<XState>`.
   - The UI lives in a separate stateless composable that takes state and callbacks. It's usually named `XContent`; a few are named `XScreenContent`.
+- **Shared building blocks** (`ui/components/`): use them instead of copying.
+  - `PlayerAvatar`: the initial on a circle. Pass `avatarColor = player.avatarColor`; `null` draws the brand-red circle that Head-to-Head, Leaderboard and Game Details show today.
+  - `GameModeChips`: the mode filter of Statistics, Head-to-Head and Leaderboard. New Game's mode chips have their own look (check icon, container colour) and stay there.
+  - `LoadingOrError`: inside a `Box`, the centred spinner and "Error: …" line; the screen's own `when` (empty state, content) goes in its content. Game Details (icon above the error), Statistics (inline text) and the game screen have their own.

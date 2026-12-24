@@ -52,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -68,9 +67,9 @@ import cloud.osasoft.dartzvibe.data.model.GameType
 import cloud.osasoft.dartzvibe.data.model.Player
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
+import cloud.osasoft.dartzvibe.ui.components.PlayerAvatar
 import cloud.osasoft.dartzvibe.ui.screen.popFrom
 import cloud.osasoft.dartzvibe.ui.screen.replaceFrom
-import cloud.osasoft.dartzvibe.ui.theme.AvatarColors
 import cloud.osasoft.dartzvibe.ui.theme.brandColors
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -762,20 +761,12 @@ fun SelectedPlayerRow(
             Spacer(modifier = Modifier.width(8.dp))
 
             // Player avatar
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(AvatarColors.getColor(player.avatarColor)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = player.name.first().uppercase(),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            PlayerAvatar(
+                name = player.name,
+                avatarColor = player.avatarColor,
+                size = 36.dp,
+                textStyle = MaterialTheme.typography.titleSmall,
+            )
 
             Spacer(modifier = Modifier.width(8.dp))
 
@@ -830,20 +821,12 @@ fun AvailablePlayerRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Player avatar
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(AvatarColors.getColor(player.avatarColor)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = player.name.first().uppercase(),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            PlayerAvatar(
+                name = player.name,
+                avatarColor = player.avatarColor,
+                size = 36.dp,
+                textStyle = MaterialTheme.typography.titleSmall,
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 

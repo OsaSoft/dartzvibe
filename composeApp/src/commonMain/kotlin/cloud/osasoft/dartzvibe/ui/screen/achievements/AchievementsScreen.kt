@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,6 +50,7 @@ import cloud.osasoft.dartzvibe.LocalPlayerRepository
 import cloud.osasoft.dartzvibe.data.repository.GameRepository
 import cloud.osasoft.dartzvibe.data.repository.PlayerRepository
 import cloud.osasoft.dartzvibe.domain.achievements.AchievementStatus
+import cloud.osasoft.dartzvibe.ui.components.LoadingOrError
 import cloud.osasoft.dartzvibe.ui.screen.gamedetail.GameDetailScreen
 import cloud.osasoft.dartzvibe.ui.screen.popFrom
 import cloud.osasoft.dartzvibe.ui.screen.pushFrom
@@ -159,24 +159,18 @@ fun AchievementsContent(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                when {
-                    state.isLoading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                LoadingOrError(isLoading = state.isLoading, error = state.error) {
+                    when {
+                        state.canPickPlayer && state.player == null -> Text(
+                            text = "No players yet",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
 
-                    state.error != null -> Text(
-                        text = "Error: ${state.error}",
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-
-                    state.canPickPlayer && state.player == null -> Text(
-                        text = "No players yet",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-
-                    // Keyed by player, so a newly picked player's list starts at the top, on their summary
-                    else -> key(state.player?.id) { AchievementList(state = state, onOpenGame = onOpenGame) }
+                        // Keyed by player, so a newly picked player's list starts at the top, on their summary
+                        else -> key(state.player?.id) { AchievementList(state = state, onOpenGame = onOpenGame) }
+                    }
                 }
             }
         }
