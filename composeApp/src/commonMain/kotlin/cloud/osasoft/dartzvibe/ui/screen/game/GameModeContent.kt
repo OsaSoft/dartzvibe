@@ -24,17 +24,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cloud.osasoft.dartzvibe.data.model.AppSettingsData
-import cloud.osasoft.dartzvibe.data.model.GameMode
 import cloud.osasoft.dartzvibe.data.model.Multiplier
 import cloud.osasoft.dartzvibe.domain.game.CricketTurnSummary
 import cloud.osasoft.dartzvibe.ui.screen.game.components.CheckoutHint
-import cloud.osasoft.dartzvibe.ui.screen.game.components.CricketInputPad
-import cloud.osasoft.dartzvibe.ui.screen.game.components.CricketScoreboard
 import cloud.osasoft.dartzvibe.ui.screen.game.components.CurrentTurnDisplay
 import cloud.osasoft.dartzvibe.ui.screen.game.components.PlayerScoreCard
-import cloud.osasoft.dartzvibe.ui.screen.game.components.RadialDartboard
-import cloud.osasoft.dartzvibe.ui.screen.game.components.RouletteInputPad
-import cloud.osasoft.dartzvibe.ui.screen.game.components.ScoreInputKeypad
 import cloud.osasoft.dartzvibe.ui.screen.game.components.checkoutSlotText
 import cloud.osasoft.dartzvibe.ui.screen.game.components.knockoutSlotText
 import cloud.osasoft.dartzvibe.ui.screen.game.components.rouletteRoundLabel
@@ -52,72 +46,28 @@ import kotlin.uuid.ExperimentalUuidApi
 @Composable
 internal fun GameHeader(
     state: ActiveGameState,
+    modeUi: GameModeUi,
     showCheckoutHints: Boolean,
     showKnockoutHints: Boolean,
     cricketRowHeight: Dp?,
     onUndo: () -> Unit,
 ) {
     // Player score cards, Cricket scoreboard, Checkout Practice header, or Roulette header
-    if (state.isRoulette) {
-        RouletteHeader(
-            state = state,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-        )
-        PlayerScoresRow(
-            state = state,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-        )
-    } else if (state.isCheckoutPractice) {
-        CheckoutPracticeHeader(
-            state = state,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-        )
-    } else if (state.isCricket) {
-        val session = state.session
-        val cricketState = state.cricketState
-        if (session != null && cricketState != null) {
-            CricketScoreboard(
-                segments = cricketState.segments,
-                playerIds = session.config.playerIds,
-                players = state.players,
-                cricketState = cricketState,
-                currentPlayerId = state.currentPlayerId,
-                rowHeight = cricketRowHeight,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = if (cricketRowHeight != null) 4.dp else 8.dp),
-            )
-        }
-    } else {
-        // Tighter below than elsewhere: Classic and Parcheesi also lay out the checkout slot
-        PlayerScoresRow(
-            state = state,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 8.dp, top = 6.dp, end = 8.dp, bottom = 4.dp),
-        )
-    }
+    modeUi.Header(state = state, cricketRowHeight = cricketRowHeight)
 
     // Classic, Parcheesi and Checkout Practice reserve a checkout slot below the turn display
     val hasCheckoutSlot = state.hasCheckoutSlot
 
     // Current turn display
-    // Roulette and Checkout Practice headers already show their own round progress. Behind the
+    // Hidden where the mode's header already shows its own round progress. Behind the
     // win dialogs the engine is the one before the winning End Turn, so this is the leg's last round
-    val hideRoundNumber = state.isRoulette || state.isCheckoutPractice
     CurrentTurnDisplay(
-        roundNumber = if (hideRoundNumber) null else state.currentRoundNumber,
+        roundNumber = if (modeUi.showsRoundNumber) state.currentRoundNumber else null,
         currentThrows = state.currentTurnThrows,
         lastThrowResult = state.lastThrowResult,
         canUndo = state.canUndo,
         onUndo = onUndo,
-        isCricket = state.session?.config?.gameMode == GameMode.CRICKET,
+        centersDartsBesideSummary = modeUi.centersDartsBesideSummary,
         cricketTurnSummary = state.cricketTurnSummary,
         rouletteTurnPoints = state.rouletteTurnPoints,
         turnTotal = state.parcheesiTurnPoints ?: state.classicTurnPoints,
@@ -155,6 +105,7 @@ internal fun GameHeader(
 @Composable
 internal fun GameInput(
     state: ActiveGameState,
+    modeUi: GameModeUi,
     settings: AppSettingsData,
     maxHeight: Dp?,
     onMultiplierChange: (Multiplier) -> Unit,
@@ -164,56 +115,14 @@ internal fun GameInput(
 ) {
     // Score input keypad (hidden when turn is complete)
     if (state.canThrow) {
-        if (state.isRoulette) {
-            // Only the current target scores in Roulette: quick Miss/Hit/Double/Triple pad,
-            // regardless of the keypad settings
-            state.currentRouletteTarget?.let { target ->
-                RouletteInputPad(
-                    target = target,
-                    onScoreSelect = onScoreSelect,
-                    onMiss = onMiss,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        } else if (state.isCricket) {
-            // Only the Cricket numbers, Bull and Miss score in Cricket: its own pad, regardless of the radial setting
-            state.cricketState?.let { cricketState ->
-                CricketInputPad(
-                    segments = cricketState.segments.segments,
-                    selectedMultiplier = state.selectedMultiplier,
-                    canThrow = state.canThrow,
-                    showMultiplierButtons = settings.showMultiplierButtons,
-                    onMultiplierChange = onMultiplierChange,
-                    onScoreSelect = onScoreSelect,
-                    onMiss = onMiss,
-                    modifier = Modifier.fillMaxWidth(),
-                    maxHeight = maxHeight,
-                )
-            }
-        } else if (settings.useRadialKeypad) {
-            RadialDartboard(
-                selectedMultiplier = state.selectedMultiplier,
-                canThrow = state.canThrow,
-                showMultiplierButtons = settings.showMultiplierButtons,
-                swipeMultiplierMode = settings.swipeMultiplierMode,
-                onMultiplierChange = onMultiplierChange,
-                onScoreSelect = onScoreSelect,
-                onMiss = onMiss,
-                modifier = Modifier.fillMaxWidth(),
-                maxHeight = maxHeight,
-            )
-        } else {
-            ScoreInputKeypad(
-                selectedMultiplier = state.selectedMultiplier,
-                canThrow = state.canThrow,
-                showMultiplierButtons = settings.showMultiplierButtons,
-                onMultiplierChange = onMultiplierChange,
-                onScoreSelect = onScoreSelect,
-                onMiss = onMiss,
-                modifier = Modifier.fillMaxWidth(),
-                maxHeight = maxHeight,
-            )
-        }
+        modeUi.InputPad(
+            state = state,
+            settings = settings,
+            maxHeight = maxHeight,
+            onMultiplierChange = onMultiplierChange,
+            onScoreSelect = onScoreSelect,
+            onMiss = onMiss,
+        )
     } else {
         // End Turn button (shown when turn is complete - 3 throws or bust)
         FilledTonalButton(
@@ -224,7 +133,7 @@ internal fun GameInput(
                 .height(48.dp),
             shape = RoundedCornerShape(8.dp),
         ) {
-            Text(if (state.isCheckoutPractice) "Next Target" else "End Turn")
+            Text(modeUi.endTurnLabel)
         }
     }
 }

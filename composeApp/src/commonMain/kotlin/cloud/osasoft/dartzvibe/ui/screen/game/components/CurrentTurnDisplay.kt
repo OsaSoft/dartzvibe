@@ -47,7 +47,8 @@ fun CurrentTurnDisplay(
     lastThrowResult: ThrowResult?,
     canUndo: Boolean,
     onUndo: () -> Unit,
-    isCricket: Boolean = false,
+    // Keeps the darts centred with a fixed half beside them for the turn summary (Cricket), see GameModeUi
+    centersDartsBesideSummary: Boolean = false,
     cricketTurnSummary: CricketTurnSummary? = null,
     rouletteTurnPoints: Int? = null,
     // The turn total to show instead of the darts' sum (Parcheesi: a dart that didn't count adds nothing)
@@ -91,11 +92,13 @@ fun CurrentTurnDisplay(
             Row(
                 // Cricket: two equal halves either side of the dart boxes keep them centred and still, with the
                 // summary in the right half, however long it gets
-                modifier = (if (isCricket) Modifier.fillMaxWidth() else Modifier).heightIn(min = turnTotalLineHeight),
+                modifier = (if (centersDartsBesideSummary) Modifier.fillMaxWidth() else Modifier).heightIn(
+                    min = turnTotalLineHeight,
+                ),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isCricket) {
+                if (centersDartsBesideSummary) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
 
@@ -111,8 +114,8 @@ fun CurrentTurnDisplay(
 
                 // Turn total or status (BUST/BOUNCE/OUT!/WIN!). Cricket keeps its half even before the first dart, so
                 // the dart boxes don't slide sideways as the summary appears and grows
-                if (isCricket || currentThrows.isNotEmpty()) {
-                    if (!isCricket) {
+                if (centersDartsBesideSummary || currentThrows.isNotEmpty()) {
+                    if (!centersDartsBesideSummary) {
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                     val isBust = lastThrowResult is ThrowResult.Bust
@@ -162,13 +165,19 @@ fun CurrentTurnDisplay(
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
                     BoxWithConstraints(
-                        modifier = if (isCricket) Modifier.weight(1f).padding(start = 8.dp) else Modifier,
+                        modifier = if (centersDartsBesideSummary) {
+                            Modifier.weight(
+                                1f,
+                            ).padding(start = 8.dp)
+                        } else {
+                            Modifier
+                        },
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         val baseStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
                         // Cricket: one size for every state, shrunk once so the widest summary fits its half; the
                         // text then never changes size from dart to dart
-                        val textStyle = if (isCricket) {
+                        val textStyle = if (centersDartsBesideSummary) {
                             val textMeasurer = rememberTextMeasurer()
                             val maxWidthPx = constraints.maxWidth
                             remember(maxWidthPx, baseStyle) {
